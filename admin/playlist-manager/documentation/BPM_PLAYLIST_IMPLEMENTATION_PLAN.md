@@ -39,6 +39,8 @@ The separate records protect corrections from scraper overwrites, but do **not**
 
 ### 1. Configure and create a playlist set
 
+**Current status:** The configuration and validation preview is implemented as an in-memory draft. It does not create playlists or save configurations; Spotify creation, recovery and persistent overlap confirmation remain future work.
+
 - Provide a setup screen where users define the set name, both end thresholds, all intermediate ranges and playlist names. The lowest playlist needs only an inclusive upper threshold (for example, "85 and under", meaning `<=85`); the highest needs only an inclusive lower threshold (for example, "140 and over", meaning `>=140`). Neither requires a second, artificial bound. These example thresholds are not fixed.
 - Start setup blank. Once users enter the two end thresholds, optionally generate editable intermediate suggestions from a chosen increment. For example, 85 and under, 140 and over, and an increment of 10 suggests `86-95`, `96-105`, `106-115`, `116-125` and `126-135`, and warns that `136-139` is uncovered. Let users change the increment, add the missing range, or extend the last range (for example, to `126-139`); do not silently choose a solution.
 - The increment seeds suggestions only; it is not an enforced width after generation. Every intermediate range remains independently editable, and changing any committed range must immediately recalculate later contiguous suggestions while retaining their current widths, including custom widths. Keep earlier ranges and the user's highest threshold unchanged; recalculate coverage warnings instead of automatically extending the last range or moving that threshold.

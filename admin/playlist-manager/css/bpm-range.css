@@ -1,0 +1,68 @@
+.bpm-tools-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.bpm-range-modal .modal-content {
+  max-width: 900px;
+}
+
+.bpm-range-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.bpm-range-fields label {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.bpm-range-fields input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.bpm-range-public {
+  display: block;
+  margin: var(--space-sm) 0;
+}
+
+.bpm-range-public input {
+  width: auto;
+}
+
+.bpm-range-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.bpm-range-row {
+  border: 1px solid var(--gray-450);
+  border-radius: var(--radius-sm);
+  margin: var(--space-sm) 0;
+  padding: var(--space-sm);
+}
+
+.bpm-range-row h4 {
+  margin: 0 0 var(--space-xs);
+}
+
+.bpm-range-row button {
+  margin-top: var(--space-xs);
+}
+
+.bpm-range-error,
+.bpm-range-warning,
+.bpm-range-modal [data-range-error] {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.bpm-range-modal [data-range-validation],
+.bpm-range-modal [data-range-preview] {
+  overflow-wrap: anywhere;
+}

@@ -1,7 +1,15 @@
 # BPM Data Integration
 
 ## Overview
-Playlist Manager combines scraped BPM data from `songData` with protected, track-level decisions from `bpmReviews`. Protected storage, effective-BPM display and the source-playlist review UI are implemented. Range configuration, playlist creation/copying, processing checkpoints, migration and auditing remain separate implementation chunks.
+Playlist Manager combines scraped BPM data from `songData` with protected, track-level decisions from `bpmReviews`. Protected storage, effective-BPM display, source-playlist review and a range configuration preview are implemented. Playlist creation/copying, processing checkpoints, migration and auditing remain separate implementation chunks.
+
+## Configuring BPM ranges
+
+Choose **Configure BPM ranges** to draft a set name, inclusive end thresholds and any number of intermediate ranges. Optionally enter a whole-number width and generate suggestions; the width does not constrain later edits. Changes to a range's end shift later ranges while preserving their widths, relative gaps or overlaps, and manually edited names. The highest threshold does not move automatically. Adding or removing a range is explicit; regenerating asks before replacing existing ranges and names.
+
+Gaps and invalid values block the preview. Overlaps list each affected pair and shared BPMs; confirm them to preview or cancel to keep editing. Changing the draft requires confirmation again. Names are suggested from the set name and range until individually edited. Playlists default to private, with a public option.
+
+This is an in-memory draft only: closing and reopening the dialog retains it while the page is open, but reloading loses it. Previewing does not save a configuration or create Spotify playlists. Creation and persistent overlap confirmation will be added in a later chunk.
 
 ## Reviewing playlist BPMs
 
@@ -167,6 +175,7 @@ From the repository root in PowerShell:
 
 ```powershell
 npm --prefix functions test -- --runInBand bpm-service.test.js
+npm --prefix functions test -- --runInBand bpm-range-model.test.js bpm-service.test.js
 firebase emulators:exec --project demo-urban-swing-bpm --only firestore "npm --prefix functions test -- --runInBand bpm-service.test.js bpm-reviews.rules.test.js"
 ```
 
