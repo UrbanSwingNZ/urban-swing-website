@@ -104,10 +104,34 @@ describeEmulator('BPM review Firestore rules', () => {
       correctedBpm: {nullValue: null},
       status: {stringValue: 'confirmed'},
     });
+
     expect((await request('PATCH', document(), confirmed)).status).toBe(200);
     expect((await request('PATCH', document(), {
       ...confirmed, confirmedBpm: integer(180),
     })).status).toBe(403);
+  });
+
+  it('allows storing reviewed source evidence and rejects missing-baseline evidence', async () => {
+    const evidence = {arrayValue: {values: [integer(181), integer(182)]}};
+    expect((await request('PATCH', document(), review({reviewedSourceBpms: evidence}))).status)
+      .toBe(200);
+    expect((await request('PATCH', document(), review({
+      reviewedSourceBpms: {arrayValue: {values: [integer(182)]}},
+    }))).status).toBe(403);
+    expect((await request('PATCH', document(), review({
+      reviewedSourceBpms: {stringValue: '181'},
+    }))).status).toBe(403);
+  });
+
+  it('allows staff to read the managed-set registry but not create sets yet', async () => {
+    const id = `bpmPlaylistSets/${prefix}-set`;
+    const fields = {ranges: {arrayValue: {values: []}}};
+    expect((await request('PATCH', id, fields, 'owner')).status).toBe(200);
+    expect((await request('GET', id)).status).toBe(200);
+    expect((await request('GET', id, undefined, 'front-desk')).status).toBe(200);
+    expect((await request('GET', id, undefined, 'anonymous')).status).toBe(403);
+    expect((await request('GET', id, undefined, 'student')).status).toBe(403);
+    expect((await request('PATCH', id, fields)).status).toBe(403);
   });
 
   it.each([

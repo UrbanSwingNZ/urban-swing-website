@@ -1,6 +1,6 @@
 # BPM playlist and review implementation plan
 
-Status: chunk 1 (protected BPM storage, effective display, Firestore rules and backup inclusion) is implemented locally with tests. Rules have not been deployed and no live Firestore or Spotify records have been changed. The remaining workflows below are planned, not implemented.
+Status: chunks 1 and 2 (protected BPM storage/display and the source-playlist review tool) are implemented locally with tests. Rules have not been deployed and no live Firestore or Spotify records have been changed. Range configuration, creation/copying, processing checkpoints, migration and auditing below remain planned.
 
 ## Goal
 
@@ -22,10 +22,11 @@ Relevant starting points: [Spotify API](../spotify-api.js), [BPM service](../tra
    - A confirmed genuine high BPM has a review record and a locked value even if it needs no correction. A later scrape must not silently change a confirmed or corrected value.
    - Retain the original observed BPM for reference. It is the value from the third-party source, not necessarily a value supplied by Spotify.
    - Use `correctedBpm` when present, otherwise the locked confirmed BPM if reviewed, otherwise the current scraped BPM. Provide an explicit reset of the review and correction to return to the current scraped value, which may have changed since review.
-   - A reviewed value is not repeatedly flagged while its underlying evidence is unchanged. A valid scraped BPM differing from the scraped value saved at the latest review triggers a conflict when the track is otherwise eligible for processing. Preserve the locked BPM until the user resolves it; after a new decision, save the new comparison baseline while retaining the original observed value for reference.
+   - A reviewed value is not repeatedly flagged while its underlying evidence is unchanged. Save the chosen raw baseline and all distinct scraped values shown at the latest review (`reviewedSourceBpm` and `reviewedSourceBpms`); a newly observed value outside that evidence triggers a conflict when the track is eligible for processing. Preserve the globally locked BPM until the user resolves it, retaining the original observed value for reference. Differing raw copies never produce different effective BPMs after review.
 2. **Playlist-set records**, owned by Spotify user ID:
    - Store a set identifier, name, a variable-length list of user-defined ranges (including inclusive, open-ended lowest and highest ranges), Spotify playlist IDs, explicit confirmation of any overlaps for that configuration, and creation/progress status. These records identify tool-managed playlists; Spotify itself does not have a general-purpose custom field for this purpose.
    - Associate sets with the authenticated Spotify account and validate access to their playlists.
+   - The review-source selector already reads the reserved `bpmPlaylistSets` registry and excludes each `ranges[].playlistId`. Set writes and creation remain for the later chunk.
 3. Keep the existing per-playlist `songData` records for scraped data. Corrections apply by track ID across all playlists; do not rewrite every scraped copy or change the Tampermonkey script.
 4. **Processing records**, scoped to the Spotify account, destination set and track ID:
    - Track completion separately for each matching destination playlist. Mark a track complete for the set only after Spotify membership is confirmed and required BPM metadata is saved for every matching destination.
@@ -54,6 +55,7 @@ The separate records protect corrections from scraper overwrites, but do **not**
 
 ### 2. Scan source playlists and review BPMs
 
+- Implemented now: the **Review BPMs** action, source selection/exclusion, adjustable threshold, missing-BPM reporting, playback, confirm/half/custom/skip decisions and explicit review reset. The copy-completion filtering and proposed destination display described below depend on later chunks and are not active yet.
 - Allow selection of one or more ordinary source playlists. Exclude all tool-managed BPM-range playlists from the normal source selector, with a visible note explaining that they have already been classified and are excluded to avoid redundant review.
 - Read source track IDs from Spotify across all pages and deduplicate them across the selected sources. Compare them with completion records for the selected destination set before loading BPM data or starting review/classification work.
 - Only process new or unfinished tracks. For example, after 200 tracks have completed successfully, a source growing to 250 distinct tracks should produce 50 candidates, not 250 repeated BPM checks. Previously skipped, missing-BPM or failed tracks remain eligible and are shown separately from new tracks.
@@ -128,5 +130,5 @@ The separate records protect corrections from scraper overwrites, but do **not**
 
 - Start setup blank, with optional editable intermediate suggestions based on user-entered end thresholds and increment. The increment is an initial suggestion, not a constraint: edits cascade through later suggestions while preserving custom widths, and coverage warnings update immediately. All final ranges and names are chosen during setup, not hardcoded.
 - Suggest names using the set name and range, allow individual edits, and default visibility to private with a public option.
-- Lock confirmed as well as corrected BPM values. When an otherwise eligible track's scraped BPM differs from the value saved at review, request a decision without silently replacing the locked value.
+- Lock confirmed as well as corrected BPM values. When an otherwise eligible track's scraped BPM is outside the evidence saved at review, request a decision without silently replacing the locked value.
 - Include a separate read-only destination audit in the initial implementation. Report discrepancies without automatically adding, removing or reclassifying songs.

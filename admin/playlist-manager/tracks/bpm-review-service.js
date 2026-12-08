@@ -20,8 +20,11 @@ export function resolveBPM(scrapedBpm, review = null) {
 
   const confirmed = normalizeBPM(review.confirmedBpm);
   const baseline = normalizeBPM(review.reviewedSourceBpm);
+  const baselines = review.reviewedSourceBpms === undefined ? [baseline] : review.reviewedSourceBpms;
   const corrected = review.correctedBpm === null ? null : normalizeBPM(review.correctedBpm);
   if (!confirmed || !baseline || !normalizeBPM(review.originalBpm) ||
+      !Array.isArray(baselines) || !baselines.includes(baseline) ||
+      !baselines.every(value => typeof value === 'number' && normalizeBPM(value) !== null) ||
       !['confirmed', 'corrected'].includes(review.status) ||
       (review.status === 'confirmed' && review.correctedBpm !== null) ||
       (review.status === 'confirmed' && confirmed !== baseline) ||
@@ -33,7 +36,7 @@ export function resolveBPM(scrapedBpm, review = null) {
     bpm: corrected ?? confirmed,
     source: 'bpm-review',
     scrapedBpm: scraped,
-    hasConflict: scraped !== null && scraped !== baseline
+    hasConflict: scraped !== null && !baselines.includes(scraped)
   };
 }
 
@@ -59,11 +62,13 @@ export async function fetchBPMReviews(trackIds) {
  * Confirm a scraped BPM, or supply a whole-number correction.
  * The caller must handle rejected reads/writes before treating a track as reviewed.
  */
-export async function saveBPMReview(trackId, scrapedBpm, correctedBpm = null) {
+export async function saveBPMReview(trackId, scrapedBpm, correctedBpm = null, observedBpms = [scrapedBpm]) {
   validateTrackId(trackId);
   const baseline = normalizeBPM(scrapedBpm);
   const corrected = correctedBpm === null ? null : normalizeBPM(correctedBpm);
-  if (!baseline || (correctedBpm !== null && !corrected)) {
+  const baselines = Array.isArray(observedBpms) ? [...new Set(observedBpms.map(normalizeBPM))] : [];
+  if (!baseline || (correctedBpm !== null && !corrected) ||
+      !baselines.includes(baseline) || baselines.includes(null)) {
     throw new Error('BPM values must be positive whole numbers');
   }
 
@@ -75,6 +80,7 @@ export async function saveBPMReview(trackId, scrapedBpm, correctedBpm = null) {
     transaction.set(ref, {
       originalBpm: previous ? previous.originalBpm : baseline,
       reviewedSourceBpm: baseline,
+      reviewedSourceBpms: baselines,
       confirmedBpm: corrected ?? baseline,
       correctedBpm: corrected,
       status: corrected === null ? 'confirmed' : 'corrected',

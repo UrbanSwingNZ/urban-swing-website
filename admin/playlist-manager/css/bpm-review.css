@@ -1,0 +1,97 @@
+.bpm-tools-toolbar {
+  padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--gray-450);
+}
+
+.bpm-review-modal .modal-content {
+  max-width: 900px;
+}
+
+.bpm-review-source-fieldset {
+  border: 1px solid var(--gray-450);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-md);
+}
+
+.bpm-review-sources {
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.bpm-review-source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+}
+
+.bpm-review-source input {
+  width: auto;
+}
+
+.bpm-review-source small {
+  color: var(--text-muted);
+}
+
+.bpm-review-scan-controls,
+.bpm-review-actions,
+.bpm-review-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-sm);
+}
+
+.bpm-review-modal .bpm-review-scan-controls input,
+.bpm-review-modal .bpm-review-actions input {
+  width: 110px;
+}
+
+.bpm-review-value select {
+  max-width: 100%;
+}
+
+.bpm-review-group {
+  margin: var(--space-sm) 0;
+}
+
+.bpm-review-group summary {
+  padding: var(--space-xs);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.bpm-review-entry {
+  border: 1px solid var(--gray-450);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm);
+  margin: var(--space-xs) 0;
+  overflow-wrap: anywhere;
+}
+
+.bpm-review-entry h4 {
+  margin: 0 0 var(--space-xs);
+}
+
+.bpm-review-warning,
+.bpm-review-modal [data-review-error] {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.bpm-review-actions a {
+  color: var(--purple-primary);
+}
+
+@media (max-width: 768px) {
+  .bpm-review-scan-controls > label {
+    flex-basis: 100%;
+  }
+
+  .bpm-review-value {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

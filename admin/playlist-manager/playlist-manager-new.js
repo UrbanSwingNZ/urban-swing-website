@@ -9,6 +9,7 @@ import * as Player from './spotify-player.js';
 import * as State from './playlist-state.js';
 import { initMobilePlaylistSelector } from './mobile-playlist-selector.js';
 import { BaseModal } from '/components/modals/modal-base.js';
+import { initBPMReviewTool } from './tracks/bpm-review-ui.js';
 
 // ========================================
 // INITIALIZATION
@@ -83,6 +84,8 @@ async function initializeApp() {
 // ========================================
 
 function setupEventListeners() {
+  initBPMReviewTool();
+
   // Connect Spotify buttons
   document.getElementById('connect-spotify-prompt-btn')?.addEventListener('click', Auth.handleSpotifyConnect);
   document.getElementById('spotify-disconnect-btn')?.addEventListener('click', Auth.handleSpotifyDisconnect);

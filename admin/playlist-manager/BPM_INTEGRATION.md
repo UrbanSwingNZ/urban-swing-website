@@ -1,7 +1,21 @@
 # BPM Data Integration
 
 ## Overview
-Playlist Manager combines scraped BPM data from `songData` with protected, track-level decisions from `bpmReviews`. The review storage and effective-BPM display are implemented; the review UI and BPM-range playlist tools are separate implementation chunks.
+Playlist Manager combines scraped BPM data from `songData` with protected, track-level decisions from `bpmReviews`. Protected storage, effective-BPM display and the source-playlist review UI are implemented. Range configuration, playlist creation/copying, processing checkpoints, migration and auditing remain separate implementation chunks.
+
+## Reviewing playlist BPMs
+
+1. Connect Spotify, then choose **Review BPMs** above the main playlist area. The current ordinary playlist is selected initially; select any additional source playlists.
+2. Set the whole-number review threshold (default: 140, inclusive), then choose **Scan selected playlists**. All source pages are read, and repeated track IDs are combined into one review entry.
+3. Expand **Review needed** to listen, confirm the scraped BPM, use half (always rounded up), enter a whole-number correction, or skip for now. Decisions are saved individually, not with a final Save All action.
+4. Missing BPMs are listed separately without blocking other reviews. Add their scraped data using **Get BPM Data**, then scan again. Saved reviews are remembered; unchanged reviewed tracks are shown in a collapsed group rather than requiring another decision.
+5. Expand an existing review to edit it or choose **Reset review** and explicitly confirm. Reset affects the shared decision in every playlist.
+
+The Spotify player supports play/pause during review and is paused on closing the tool if it is still playing the review track. Full playback requires a ready Premium player. Playback failures are shown explicitly; **Open in Spotify** and **Skip for now** remain available.
+
+Corrections and confirmations are global by Spotify track ID. They do not update only one playlist, and they do not overwrite raw scraper-owned records. If selected playlists have differing raw values, the UI shows them together and lets the user choose the value to confirm or correct. It remembers all displayed values as reviewed evidence, avoiding repeated prompts for an unchanged discrepancy; newly observed values still require a decision.
+
+The review tool never creates, adds, removes or moves Spotify playlist items. Incremental copy-completion tracking will be added with the later processing chunk; this review-only scan reads the source list and reuses saved decisions.
 
 ## Architecture
 
@@ -18,6 +32,7 @@ Playlist Manager combines scraped BPM data from `songData` with protected, track
 
 - `originalBpm`: the scraped value at the first review; retained on subsequent reviews.
 - `reviewedSourceBpm`: the scraped value at the latest review, used as the conflict baseline.
+- `reviewedSourceBpms`: the distinct scraped values shown at the latest review. Older records without this field use `reviewedSourceBpm` as their sole baseline.
 - `confirmedBpm`: the locked effective value, including confirmations requiring no correction.
 - `correctedBpm`: the corrected positive whole number, or `null` for a confirmation.
 - `status`: `confirmed` or `corrected`.
@@ -27,7 +42,7 @@ Effective BPM precedence is correction, then locked confirmed value, then valid 
 
 The [review service](tracks/bpm-review-service.js) exposes `fetchBPMReviews`, `saveBPMReview`, `resetBPMReview` and `resolveBPM`. Saving uses a transaction to retain the first observed value while updating a review. Reset deletes the whole decision and returns display to the current scraped value, not necessarily the originally observed value. These operations reject invalid input and propagate database errors for the caller to handle.
 
-A changed valid scraped BPM sets `audioFeatures.bpmConflict` without replacing the locked BPM. The current scraped value is exposed as `audioFeatures.scrapedTempo`. Conflict prompts will be added with the review UI; this storage/display chunk does not prompt or reclassify tracks.
+A valid scraped BPM outside the saved evidence sets `audioFeatures.bpmConflict` without replacing the locked BPM. The current scraped value is exposed as `audioFeatures.scrapedTempo`. Scanning the relevant source shows that conflict for review, even if the new raw value is below the normal threshold.
 
 The unchanged Tampermonkey script can replace `songData` documents but cannot overwrite `bpmReviews`. Copying BPM metadata between playlists, including the background missing-BPM search, continues to copy raw scraped values; effective values are resolved separately on load.
 
@@ -129,9 +144,10 @@ When loading a playlist:
 
 - `bpmReviews` uses the existing admin/front-desk role check for reads, writes and resets. Anonymous scraper accounts and students cannot access it. Rules validate the review shape and preserve `originalBpm` on updates.
 - Deploy [Firestore rules](../../config/firestore.rules) before serving this version of Playlist Manager. Existing deployments deny this new collection until the rules are updated; review reads will fail visibly rather than falling back.
+- The source selector reads `bpmPlaylistSets` to exclude managed destinations, with a visible explanation. Registry reads use the same staff role check; writes remain denied until playlist-set creation is implemented. Future set records must provide a `ranges` array whose created destinations have a `playlistId`. An unreadable or malformed registry blocks source selection rather than silently allowing managed playlists.
 - The [database backup tool](../admin-tools/backup-database.html) includes `bpmReviews` in its Song Data selection, alongside `songData` and `playlistPreferences`.
 - The existing tool exports backups; it has no general Firestore restore UI. When restoring via an authorized Firestore SDK, retain each document ID and convert the exported `reviewedAt` timestamp back to a Firestore Timestamp. Restore the original and latest-review BPM fields unchanged, even when they differ.
-- This chunk does not deploy rules, alter live records or introduce playlist-set/processing collections.
+- No rules deployment or live data changes are part of development verification. The UI writes review records only when a user explicitly saves or resets a decision; processing records and playlist-set creation are not yet implemented.
 
 ## Benefits
 
@@ -158,9 +174,11 @@ The rules suite requires a local Firestore emulator and is skipped without `FIRE
 1. Open playlist manager
 2. Select a playlist that has been scraped (check Firestore console)
 3. Verify BPM values appear in the BPM column
-4. With an authorized test review record, verify its effective value appears on desktop/mobile and in another playlist containing the same track.
-5. Replace the test playlist's scraped data and verify the review still wins. Reset the test review and verify the current scraped value returns.
-6. Deny a review read and verify the existing loading error is visible rather than silently using raw BPM.
+4. Choose **Review BPMs**, scan one or more test sources, and halve an odd value such as 181. Verify 91 is saved and displayed on desktop/mobile and in another playlist containing the same track.
+5. Confirm a genuinely fast track, enter a custom correction for another, and skip one. Scan again: only the skipped/unreviewed or changed-evidence tracks should require a decision.
+6. Replace the test playlist's scraped data and verify the review still wins. Reset the test review using both confirmation steps and verify the current scraped value returns.
+7. Verify managed sources are disabled with a reason; simulate a registry read failure and verify scanning is disabled.
+8. Deny a review write and verify an explicit error and retryable entry; deny a review read and verify raw BPM is not silently treated as a protected value.
 
 ### Edge Cases
 - Playlist with no BPM data or review: shows "N/A".
@@ -171,7 +189,7 @@ The rules suite requires a local Firestore emulator and is skipped without `FIRE
 
 ### Possible Improvements:
 1. **Batch scraping**: Add button to scrape multiple playlists
-2. **BPM editing**: Allow manual BPM entry/correction in UI
+2. **Missing BPM entry**: Consider entry without a scraped baseline; the current review UI requires a valid scraped value before saving a decision
 3. **BPM filtering**: Filter tracks by BPM range (e.g., 120-140)
 4. **BPM highlighting**: Color-code BPM badges by dance style ranges
 5. **Auto-refresh**: Detect stale BPM data and suggest re-scraping

@@ -1,0 +1,112 @@
+import { fetchBPMData } from './bpm-service.js';
+import { fetchBPMReviews, normalizeBPM, resolveBPM, saveBPMReview } from './bpm-review-service.js';
+
+export async function getBPMReviewSources(playlists) {
+  const snapshot = await db.collection('bpmPlaylistSets').get();
+  const managedIds = new Set();
+  snapshot.forEach(doc => {
+    const ranges = doc.data().ranges;
+    if (!Array.isArray(ranges)) {
+      throw new Error('Invalid managed playlist configuration: ' + doc.id);
+    }
+    ranges.forEach(range => {
+      if (!range || typeof range !== 'object' ||
+          (range.playlistId != null && typeof range.playlistId !== 'string')) {
+        throw new Error('Invalid managed playlist configuration: ' + doc.id);
+      }
+      if (range.playlistId) managedIds.add(range.playlistId);
+    });
+  });
+  return playlists.map(playlist => ({
+    ...playlist,
+    bpmManaged: managedIds.has(playlist.id)
+  }));
+}
+
+export function classifyBPMReview(entry, threshold) {
+  if (entry.status === 'unavailable') return entry;
+  const values = [...new Set(entry.observations.map(value => value.bpm))];
+  const effective = resolveBPM(values[0], entry.review);
+  const conflict = values.some(value => resolveBPM(value, entry.review).hasConflict);
+  let status;
+  if (conflict || (!entry.review && (values.length > 1 || values.some(value => value >= threshold)))) {
+    status = 'review';
+  } else if (entry.review) {
+    status = 'reviewed';
+  } else {
+    status = effective.bpm === null ? 'missing' : 'ready';
+  }
+  return { ...entry, status, effectiveBpm: effective.bpm, hasConflict: conflict };
+}
+
+export async function scanPlaylistBPMs(playlists, threshold = 140, onProgress = () => {}) {
+  const limit = normalizeBPM(threshold);
+  if (!limit || !playlists.length) {
+    throw new Error('Select at least one source playlist and a positive whole-number threshold');
+  }
+  const sources = await getBPMReviewSources(playlists);
+  if (sources.some(playlist => playlist.bpmManaged)) {
+    throw new Error('BPM-range playlists cannot be used as review sources');
+  }
+
+  const entries = new Map();
+  let sourceTrackCount = 0;
+  for (const [index, playlist] of sources.entries()) {
+    const [items, bpmMap] = await Promise.all([
+      spotifyAPI.getAllPlaylistTracks(playlist.id),
+      fetchBPMData(playlist.id)
+    ]);
+    sourceTrackCount += items.length;
+    items.forEach((item, position) => {
+      const track = item.track;
+      if (!track?.id || !track.uri?.startsWith('spotify:track:') ||
+          item.is_local || track.is_local || track.is_playable === false) {
+        const id = `unavailable:${playlist.id}:${position}`;
+        entries.set(id, {
+          id, track, status: 'unavailable', sources: [playlist.name],
+          observations: [], review: null
+        });
+        return;
+      }
+      if (!entries.has(track.id)) {
+        entries.set(track.id, {
+          id: track.id, track, sources: [], observations: [], review: null
+        });
+      }
+      const entry = entries.get(track.id);
+      if (!entry.sources.includes(playlist.name)) entry.sources.push(playlist.name);
+      const bpm = normalizeBPM(bpmMap.get(track.id)?.bpm);
+      if (bpm !== null && !entry.observations.some(observation =>
+        observation.playlistId === playlist.id)) {
+        entry.observations.push({ bpm, playlistId: playlist.id, playlistName: playlist.name });
+      }
+    });
+    onProgress({ completed: index + 1, total: sources.length, name: playlist.name });
+  }
+  const reviews = await fetchBPMReviews(
+    [...entries.values()].filter(entry => entry.status !== 'unavailable').map(entry => entry.id)
+  );
+  return {
+    sourceTrackCount,
+    entries: [...entries.values()].map(entry =>
+      classifyBPMReview({ ...entry, review: reviews.get(entry.id) ?? null }, limit))
+  };
+}
+
+export async function saveReviewDecision(entry, mode, baselineBpm, customBpm = null) {
+  const baseline = normalizeBPM(baselineBpm);
+  const observed = [...new Set(entry.observations.map(value => value.bpm))];
+  if (!baseline || !observed.includes(baseline) || !['confirm', 'half', 'custom'].includes(mode)) {
+    throw new Error('Choose a valid scraped BPM and review action');
+  }
+  const corrected = mode === 'confirm' ? null :
+    mode === 'half' ? Math.ceil(baseline / 2) : normalizeBPM(customBpm);
+  if (mode === 'custom' && corrected === null) {
+    throw new Error('Enter a positive whole-number BPM');
+  }
+  await saveBPMReview(entry.id, baseline, corrected, observed);
+  const reviews = await fetchBPMReviews([entry.id]);
+  const review = reviews.get(entry.id);
+  if (!review) throw new Error('The saved BPM review could not be reloaded; scan again before continuing');
+  return review;
+}

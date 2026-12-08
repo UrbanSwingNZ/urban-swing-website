@@ -213,11 +213,13 @@ service cloud.firestore {
           ]) &&
           data.keys().hasOnly([
             'originalBpm', 'reviewedSourceBpm', 'confirmedBpm',
-            'correctedBpm', 'status', 'reviewedAt'
+            'correctedBpm', 'status', 'reviewedAt', 'reviewedSourceBpms'
           ]) &&
           validBPM(data.originalBpm) &&
           validBPM(data.reviewedSourceBpm) &&
           validBPM(data.confirmedBpm) &&
+          data.get('reviewedSourceBpms', [data.reviewedSourceBpm]) is list &&
+          data.get('reviewedSourceBpms', [data.reviewedSourceBpm]).hasAny([data.reviewedSourceBpm]) &&
           data.reviewedAt is timestamp &&
           ((data.status == 'confirmed' && data.correctedBpm == null &&
               data.confirmedBpm == data.reviewedSourceBpm) ||
@@ -231,6 +233,11 @@ service cloud.firestore {
         request.resource.data.originalBpm == resource.data.originalBpm;
     }
     
+    // Review-source exclusion only; playlist-set creation is a later chunk.
+    match /bpmPlaylistSets/{setId} {
+      allow read: if isAdminOrFrontDesk();
+    }
+
     // Playlist Preferences (for Playlist Manager) - allows any user to save their playlist order
     // Uses Spotify user ID as document ID (not Firebase Auth UID)
     match /playlistPreferences/{spotifyUserId} {
