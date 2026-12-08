@@ -17,6 +17,8 @@ Corrections and confirmations are global by Spotify track ID. They do not update
 
 The review tool never creates, adds, removes or moves Spotify playlist items. Incremental copy-completion tracking will be added with the later processing chunk; this review-only scan reads the source list and reuses saved decisions.
 
+The review interface is coordinated by [bpm-review-ui.js](tracks/bpm-review-ui.js); [bpm-review-renderer.js](tracks/bpm-review-renderer.js) builds the result groups and track cards, while [bpm-review-scan.js](tracks/bpm-review-scan.js) handles source scanning and review decisions.
+
 ## Architecture
 
 ### Data Flow
