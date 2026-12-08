@@ -70,11 +70,12 @@ export async function scanPlaylistBPMs(playlists, threshold = 140, onProgress = 
       }
       if (!entries.has(track.id)) {
         entries.set(track.id, {
-          id: track.id, track, sources: [], observations: [], review: null
+          id: track.id, track, sources: [], sourceIds: [], observations: [], review: null
         });
       }
       const entry = entries.get(track.id);
       if (!entry.sources.includes(playlist.name)) entry.sources.push(playlist.name);
+      if (!entry.sourceIds.includes(playlist.id)) entry.sourceIds.push(playlist.id);
       const bpm = normalizeBPM(bpmMap.get(track.id)?.bpm);
       if (bpm !== null && !entry.observations.some(observation =>
         observation.playlistId === playlist.id)) {

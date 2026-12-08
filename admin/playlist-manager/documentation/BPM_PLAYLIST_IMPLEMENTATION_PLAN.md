@@ -1,6 +1,6 @@
 # BPM playlist and review implementation plan
 
-Status: chunks 1 and 2 (protected BPM storage/display and the source-playlist review tool) are implemented locally with tests. Rules have not been deployed and no live Firestore or Spotify records have been changed. Range configuration, creation/copying, processing checkpoints, migration and auditing below remain planned.
+Status: chunks 1–4 (protected BPM storage/display, review, range configuration and Spotify playlist creation/copying) are implemented locally with tests. Rules have not been deployed and no live Firestore or Spotify records have been changed. Processing checkpoints, migration and auditing below remain planned.
 
 ## Goal
 
@@ -26,7 +26,7 @@ Relevant starting points: [Spotify API](../spotify-api.js), [BPM service](../tra
 2. **Playlist-set records**, owned by Spotify user ID:
    - Store a set identifier, name, a variable-length list of user-defined ranges (including inclusive, open-ended lowest and highest ranges), Spotify playlist IDs, explicit confirmation of any overlaps for that configuration, and creation/progress status. These records identify tool-managed playlists; Spotify itself does not have a general-purpose custom field for this purpose.
    - Associate sets with the authenticated Spotify account and validate access to their playlists.
-   - The review-source selector already reads the reserved `bpmPlaylistSets` registry and excludes each `ranges[].playlistId`. Set writes and creation remain for the later chunk.
+   - The source selectors read the `bpmPlaylistSets` registry and exclude each `ranges[].playlistId`. Creation progress and confirmed overlaps are persisted.
 3. Keep the existing per-playlist `songData` records for scraped data. Corrections apply by track ID across all playlists; do not rewrite every scraped copy or change the Tampermonkey script.
 4. **Processing records**, scoped to the Spotify account, destination set and track ID:
    - Track completion separately for each matching destination playlist. Mark a track complete for the set only after Spotify membership is confirmed and required BPM metadata is saved for every matching destination.
@@ -39,7 +39,7 @@ The separate records protect corrections from scraper overwrites, but do **not**
 
 ### 1. Configure and create a playlist set
 
-**Current status:** The configuration and validation preview is implemented as an in-memory draft. It does not create playlists or save configurations; Spotify creation, recovery and persistent overlap confirmation remain future work.
+**Current status:** The configuration preview creates Spotify playlists after confirmation and saves the set and each creation step. Uncertain creations require explicit reconciliation; see [BPM integration](../BPM_INTEGRATION.md).
 
 - Provide a setup screen where users define the set name, both end thresholds, all intermediate ranges and playlist names. The lowest playlist needs only an inclusive upper threshold (for example, "85 and under", meaning `<=85`); the highest needs only an inclusive lower threshold (for example, "140 and over", meaning `>=140`). Neither requires a second, artificial bound. These example thresholds are not fixed.
 - Start setup blank. Once users enter the two end thresholds, optionally generate editable intermediate suggestions from a chosen increment. For example, 85 and under, 140 and over, and an increment of 10 suggests `86-95`, `96-105`, `106-115`, `116-125` and `126-135`, and warns that `136-139` is uncovered. Let users change the increment, add the missing range, or extend the last range (for example, to `126-139`); do not silently choose a solution.

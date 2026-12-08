@@ -1,7 +1,7 @@
 # BPM Data Integration
 
 ## Overview
-Playlist Manager combines scraped BPM data from `songData` with protected, track-level decisions from `bpmReviews`. Protected storage, effective-BPM display, source-playlist review and a range configuration preview are implemented. Playlist creation/copying, processing checkpoints, migration and auditing remain separate implementation chunks.
+Playlist Manager combines scraped BPM data from `songData` with protected, track-level decisions from `bpmReviews`. Protected storage, review, range configuration, Spotify playlist creation and previewed copying are implemented. Incremental processing checkpoints, migration and auditing remain separate implementation chunks.
 
 ## Configuring BPM ranges
 
@@ -9,7 +9,19 @@ Choose **Configure BPM ranges** to draft a set name, inclusive end thresholds an
 
 Gaps and invalid values block the preview. Overlaps list each affected pair and shared BPMs; confirm them to preview or cancel to keep editing. Changing the draft requires confirmation again. Names are suggested from the set name and range until individually edited. Playlists default to private, with a public option.
 
-This is an in-memory draft only: closing and reopening the dialog retains it while the page is open, but reloading loses it. Previewing does not save a configuration or create Spotify playlists. Creation and persistent overlap confirmation will be added in a later chunk.
+The draft is in memory until **Create Spotify playlists** is selected after preview and any overlap confirmation. Creation saves the configuration, including accepted overlaps, and creates the Spotify playlists. The initial draft is lost on reload if it was not submitted.
+
+## Creating and populating playlist sets
+
+1. Connect Spotify, configure a set and preview it. Confirm any overlaps, then choose **Create Spotify playlists**. Creation progress and playlist IDs are saved in `bpmPlaylistSets`.
+2. Use **Manage BPM sets** to resume an interrupted set. If a Spotify creation response or its Firestore save was uncertain, the tool will not automatically retry it. Find the playlist in Spotify and enter its ID; the tool checks its owner and unique description marker before linking it. If Spotify did not create it, stop all other creation sessions, verify that it does not exist, and explicitly allow a retry.
+3. Use **Review BPMs** to resolve high BPMs and conflicts. Choose **Add tracks to BPM playlists**, select a completed set and ordinary source playlists, and preview the proposed additions, existing tracks and skipped tracks. The review threshold defaults to 140 and can be changed.
+4. Confirm to add eligible tracks in batches of at most 100. Overlapping ranges receive tracks in every matching destination. The tool rechecks the preview, reads destination membership before each batch and copies available raw BPM metadata without overwriting protected reviews. Missing, unavailable and unreviewed tracks are skipped; fix their data or review them and scan again.
+5. If adding or saving metadata fails, preview again. Spotify membership is re-read, so tracks already added are not deliberately added again; missing metadata is retried. A set-level lock prevents concurrent tool-driven population. If a browser closes mid-operation, use **Manage BPM sets** to clear the lock only after stopping all other population sessions, then preview again.
+
+This chunk scans selected sources again on each run. It does not yet record per-track completion or provide the incremental processing, migration or read-only audit planned for later chunks. Concurrent external Spotify edits cannot be made atomic with the membership check.
+
+Existing valid destination BPM data is not overwritten. If it differs from an unreviewed source BPM, preview stops and asks for a shared review; lower the review threshold if necessary to review that source track. A protected review supplies the effective BPM across playlists.
 
 ## Reviewing playlist BPMs
 
@@ -154,10 +166,10 @@ When loading a playlist:
 
 - `bpmReviews` uses the existing admin/front-desk role check for reads, writes and resets. Anonymous scraper accounts and students cannot access it. Rules validate the review shape and preserve `originalBpm` on updates.
 - Deploy [Firestore rules](../../config/firestore.rules) before serving this version of Playlist Manager. Existing deployments deny this new collection until the rules are updated; review reads will fail visibly rather than falling back.
-- The source selector reads `bpmPlaylistSets` to exclude managed destinations, with a visible explanation. Registry reads use the same staff role check; writes remain denied until playlist-set creation is implemented. Future set records must provide a `ranges` array whose created destinations have a `playlistId`. An unreadable or malformed registry blocks source selection rather than silently allowing managed playlists.
-- The [database backup tool](../admin-tools/backup-database.html) includes `bpmReviews` in its Song Data selection, alongside `songData` and `playlistPreferences`.
+- The source selector reads `bpmPlaylistSets` to exclude managed destinations, with a visible explanation. Registry reads and writes require the staff role; set records identify the Spotify owner and the client verifies that account when creating or populating. An unreadable or malformed registry blocks source selection rather than silently allowing managed playlists.
+- The [database backup tool](../admin-tools/backup-database.html) includes `bpmReviews` and `bpmPlaylistSets` in its Song Data selection, alongside `songData` and `playlistPreferences`.
 - The existing tool exports backups; it has no general Firestore restore UI. When restoring via an authorized Firestore SDK, retain each document ID and convert the exported `reviewedAt` timestamp back to a Firestore Timestamp. Restore the original and latest-review BPM fields unchanged, even when they differ.
-- No rules deployment or live data changes are part of development verification. The UI writes review records only when a user explicitly saves or resets a decision; processing records and playlist-set creation are not yet implemented.
+- Deploy the updated Firestore rules before using playlist-set creation. No rules deployment or live data changes are part of development verification. Processing records are not yet implemented.
 
 ## Benefits
 
@@ -174,9 +186,8 @@ When loading a playlist:
 From the repository root in PowerShell:
 
 ```powershell
-npm --prefix functions test -- --runInBand bpm-service.test.js
-npm --prefix functions test -- --runInBand bpm-range-model.test.js bpm-service.test.js
-firebase emulators:exec --project demo-urban-swing-bpm --only firestore "npm --prefix functions test -- --runInBand bpm-service.test.js bpm-reviews.rules.test.js"
+npm --prefix functions test -- --runInBand bpm-playlist-workflow.test.js bpm-range-model.test.js bpm-service.test.js
+firebase emulators:exec --project demo-urban-swing-bpm --only firestore "npm --prefix functions test -- --runInBand bpm-reviews.rules.test.js bpm-playlist-workflow.test.js bpm-range-model.test.js bpm-service.test.js"
 ```
 
 The rules suite requires a local Firestore emulator and is skipped without `FIRESTORE_EMULATOR_HOST`. It uses a demo project and never a live database. Ensure the emulator's configured ports are available before running.
@@ -212,7 +223,7 @@ The rules suite requires a local Firestore emulator and is skipped without `FIRE
 
 ## Notes
 
-- **No Spotify API calls**: Completely independent of deprecated audio features
+- **No Spotify audio-features API calls**: BPM values come from scraped data and protected reviews; playlist operations still use Spotify's API.
 - **Performance**: One scraped-document read plus review queries for the selected tracks, in batches of up to ten unique IDs
 - **Persistence**: BPM data persists across sessions (Firestore storage)
 - **Security**: Scraped data retains its existing rules; protected reviews require the admin/front-desk role

@@ -99,5 +99,9 @@ export function renderRangePreview(container, result) {
     list.append(create('li', `${range.name}: ${rangeLabel(range)} BPM (${range.isPublic ? 'public' : 'private'})`));
   });
   container.append(list);
-  container.append(create('p', 'Preview only: nothing is saved and no Spotify playlists are created in this version.'));
+  container.append(create('p', 'Creating this set will save its configuration and create the listed Spotify playlists.'));
+  const createButton = create('button', 'Create Spotify playlists', 'btn-primary');
+  createButton.type = 'button';
+  createButton.dataset.action = 'create-set';
+  container.append(createButton);
 }

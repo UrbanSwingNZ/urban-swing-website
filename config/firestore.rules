@@ -233,9 +233,24 @@ service cloud.firestore {
         request.resource.data.originalBpm == resource.data.originalBpm;
     }
     
-    // Review-source exclusion only; playlist-set creation is a later chunk.
+    // Staff-owned configuration registry; Spotify account ownership is checked by the client.
     match /bpmPlaylistSets/{setId} {
       allow read: if isAdminOrFrontDesk();
+      allow create, update: if isAdminOrFrontDesk() &&
+        request.resource.data.keys().hasOnly(['name', 'spotifyUserId', 'ranges',
+          'overlapsConfirmed', 'status', 'createdAt', 'operationId']) &&
+        request.resource.data.keys().hasAll(['name', 'spotifyUserId', 'ranges',
+          'overlapsConfirmed', 'status', 'createdAt', 'operationId']) &&
+        request.resource.data.name is string && request.resource.data.name.size() > 0 &&
+        request.resource.data.spotifyUserId is string && request.resource.data.spotifyUserId.size() > 0 &&
+        request.resource.data.ranges is list && request.resource.data.ranges.size() >= 2 &&
+        request.resource.data.overlapsConfirmed is bool &&
+        request.resource.data.status in ['creating', 'complete'] &&
+        request.resource.data.createdAt is int &&
+        (request.resource.data.operationId == null || request.resource.data.operationId is string) &&
+        (resource == null ||
+          (request.resource.data.spotifyUserId == resource.data.spotifyUserId &&
+           request.resource.data.createdAt == resource.data.createdAt));
     }
 
     // Playlist Preferences (for Playlist Manager) - allows any user to save their playlist order

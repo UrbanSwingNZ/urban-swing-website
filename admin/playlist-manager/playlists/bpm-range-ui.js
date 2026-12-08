@@ -2,6 +2,7 @@ import { BaseModal } from '/components/modals/modal-base.js';
 import { normalizeBPM } from '../tracks/bpm-review-service.js';
 import { playlistName, shiftFollowingRanges, suggestRanges, validateRanges } from './bpm-range-model.js';
 import { renderRangePreview, renderRangeRows, renderRangeValidation, updateRangeRows } from './bpm-range-renderer.js';
+import { initBPMSetCreation } from './bpm-set-create-ui.js';
 
 export function initBPMRangeSetup() {
   const draft = { setName: '', lower: '', upper: '', increment: '', ranges: [],
@@ -10,12 +11,13 @@ export function initBPMRangeSetup() {
   let overlapConfirmationPending = false;
   let previewAccepted = false;
   let lastValidLower = null;
+  const creation = initBPMSetCreation();
   const modal = new BaseModal({
     id: 'bpm-range-modal',
     title: 'Configure BPM ranges',
     size: 'large',
     content: `
-      <p>Design a playlist set. This version only previews the configuration; it does not save it or create Spotify playlists.</p>
+      <p>Design and preview a playlist set before creating it on Spotify.</p>
       <div class="bpm-range-fields">
         <label>Set name <input type="text" maxlength="100" data-setup="setName"></label>
         <label>Lowest playlist: BPM and under <input type="number" min="1" step="1" data-setup="lower"></label>
@@ -228,6 +230,14 @@ export function initBPMRangeSetup() {
       preview();
     } else if (action === 'cancel-overlap') {
       invalidatePreview();
+    } else if (action === 'create-set') {
+      const result = validateRanges(draft);
+      if (result.errors.length || result.gaps.length || (result.overlaps.length && !previewAccepted)) {
+        showError('Preview and confirm the current configuration before creating playlists.');
+        return;
+      }
+      modal.hide();
+      creation.create(draft, previewAccepted);
     }
   });
 

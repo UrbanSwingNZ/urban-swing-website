@@ -479,6 +479,6 @@ it('includes protected reviews when expanding the Song Data backup selection', (
   vm.runInContext(source, context);
 
   expect(Array.from(context.expandCollectionsList(['songData']))).toEqual([
-    'songData', 'playlistPreferences', 'bpmReviews',
+    'songData', 'playlistPreferences', 'bpmReviews', 'bpmPlaylistSets',
   ]);
 });

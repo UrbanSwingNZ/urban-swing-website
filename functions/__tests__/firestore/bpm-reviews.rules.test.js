@@ -123,15 +123,28 @@ describeEmulator('BPM review Firestore rules', () => {
     }))).status).toBe(403);
   });
 
-  it('allows staff to read the managed-set registry but not create sets yet', async () => {
+  it('allows staff to manage sets and denies scraper and student writes', async () => {
     const id = `bpmPlaylistSets/${prefix}-set`;
-    const fields = {ranges: {arrayValue: {values: []}}};
-    expect((await request('PATCH', id, fields, 'owner')).status).toBe(200);
+    const fields = {
+      name: {stringValue: 'Swing'},
+      spotifyUserId: {stringValue: 'spotify-user'},
+      ranges: {arrayValue: {values: [{mapValue: {fields: {}}}, {mapValue: {fields: {}}}]}},
+      overlapsConfirmed: {booleanValue: false},
+      status: {stringValue: 'creating'},
+      createdAt: integer(123),
+      operationId: {nullValue: null},
+    };
+    expect((await request('PATCH', id, fields, 'admin')).status).toBe(200);
     expect((await request('GET', id)).status).toBe(200);
     expect((await request('GET', id, undefined, 'front-desk')).status).toBe(200);
     expect((await request('GET', id, undefined, 'anonymous')).status).toBe(403);
     expect((await request('GET', id, undefined, 'student')).status).toBe(403);
-    expect((await request('PATCH', id, fields)).status).toBe(403);
+    expect((await request('PATCH', id, {...fields, status: {stringValue: 'complete'}}, 'front-desk')).status).toBe(200);
+    expect((await request('PATCH', id, fields, 'anonymous')).status).toBe(403);
+    expect((await request('PATCH', id, fields, 'student')).status).toBe(403);
+    expect((await request('PATCH', id, {...fields, spotifyUserId: {stringValue: 'other'}})).status).toBe(403);
+    expect((await request('PATCH', id, {...fields, ranges: {arrayValue: {values: []}}})).status).toBe(403);
+    expect((await request('DELETE', id)).status).toBe(403);
   });
 
   it.each([
