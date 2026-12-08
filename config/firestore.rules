@@ -199,6 +199,37 @@ service cloud.firestore {
       allow read: if isAdminOrFrontDesk();
       allow write: if request.auth != null;  // Allows anonymous auth too
     }
+
+    // Reviewed BPMs are shared by track ID, but never writable by the scraper.
+    match /bpmReviews/{trackId} {
+      function validBPM(value) {
+        return value is int && value > 0 && value <= 9007199254740991;
+      }
+
+      function validReview(data) {
+        return data.keys().hasAll([
+            'originalBpm', 'reviewedSourceBpm', 'confirmedBpm',
+            'correctedBpm', 'status', 'reviewedAt'
+          ]) &&
+          data.keys().hasOnly([
+            'originalBpm', 'reviewedSourceBpm', 'confirmedBpm',
+            'correctedBpm', 'status', 'reviewedAt'
+          ]) &&
+          validBPM(data.originalBpm) &&
+          validBPM(data.reviewedSourceBpm) &&
+          validBPM(data.confirmedBpm) &&
+          data.reviewedAt is timestamp &&
+          ((data.status == 'confirmed' && data.correctedBpm == null &&
+              data.confirmedBpm == data.reviewedSourceBpm) ||
+            (data.status == 'corrected' && validBPM(data.correctedBpm) &&
+              data.correctedBpm == data.confirmedBpm));
+      }
+
+      allow read, delete: if isAdminOrFrontDesk();
+      allow create: if isAdminOrFrontDesk() && validReview(request.resource.data);
+      allow update: if isAdminOrFrontDesk() && validReview(request.resource.data) &&
+        request.resource.data.originalBpm == resource.data.originalBpm;
+    }
     
     // Playlist Preferences (for Playlist Manager) - allows any user to save their playlist order
     // Uses Spotify user ID as document ID (not Firebase Auth UID)

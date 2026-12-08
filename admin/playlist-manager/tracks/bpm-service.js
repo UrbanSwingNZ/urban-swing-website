@@ -1,6 +1,8 @@
 // BPM Service Module
 // Fetches and merges BPM data from Firestore songData collection
 
+import { fetchBPMReviews, resolveBPM } from './bpm-review-service.js';
+
 /**
  * Fetch BPM data for a playlist from Firestore
  * @param {string} playlistId - Spotify playlist ID
@@ -39,7 +41,7 @@ export async function fetchBPMData(playlistId) {
     
   } catch (error) {
     console.error('Error fetching BPM data:', error);
-    return new Map();
+    throw error;
   }
 }
 
@@ -47,23 +49,27 @@ export async function fetchBPMData(playlistId) {
  * Merge BPM data into track items
  * @param {Array} trackItems - Array of Spotify track items
  * @param {Map} bpmMap - Map of spotifyTrackId -> BPM data
- * @returns {Array} Track items with BPM data merged into audioFeatures
+ * @param {Map} reviews - Track-level confirmed/corrected BPM decisions
+ * @returns {Array} Track items with effective BPM data merged into audioFeatures
  */
-export function mergeBPMData(trackItems, bpmMap) {
+export function mergeBPMData(trackItems, bpmMap, reviews = new Map()) {
   return trackItems.map(item => {
     if (!item.track || !item.track.id) return item;
     
     const bpmData = bpmMap.get(item.track.id);
+    const effective = resolveBPM(bpmData?.bpm, reviews.get(item.track.id));
     
-    if (bpmData && bpmData.bpm) {
+    if (effective.bpm !== null) {
       // Create or update audioFeatures with BPM data
       return {
         ...item,
         audioFeatures: {
           ...(item.audioFeatures || {}),
-          tempo: bpmData.bpm, // Use 'tempo' key to match Spotify's format
-          key: bpmData.key,
-          source: 'songdata' // Mark where BPM came from
+          tempo: effective.bpm,
+          key: bpmData?.key ?? item.audioFeatures?.key,
+          source: effective.source,
+          scrapedTempo: effective.scrapedBpm,
+          bpmConflict: effective.hasConflict
         }
       };
     }
@@ -79,29 +85,14 @@ export function mergeBPMData(trackItems, bpmMap) {
  * @returns {Promise<Array>} Track items with BPM data merged
  */
 export async function loadAndMergeBPMData(playlistId, trackItems) {
-  try {
-    const bpmMap = await fetchBPMData(playlistId);
-    
-    if (bpmMap.size === 0) {
-      console.log('No BPM data available for this playlist');
-      return trackItems;
-    }
-    
-    const mergedTracks = mergeBPMData(trackItems, bpmMap);
-    
-    // Count how many tracks got BPM data
-    const tracksWithBPM = mergedTracks.filter(item => 
-      item.audioFeatures && item.audioFeatures.tempo
-    ).length;
-    
-    console.log(`Merged BPM data: ${tracksWithBPM}/${trackItems.length} tracks`);
-    
-    return mergedTracks;
-    
-  } catch (error) {
-    console.error('Error loading and merging BPM data:', error);
-    return trackItems; // Return original tracks if BPM loading fails
-  }
+  const [bpmMap, reviews] = await Promise.all([
+    fetchBPMData(playlistId),
+    fetchBPMReviews(trackItems.map(item => item.track?.id))
+  ]);
+  const mergedTracks = mergeBPMData(trackItems, bpmMap, reviews);
+  const tracksWithBPM = mergedTracks.filter(item => item.audioFeatures?.tempo).length;
+  console.log(`Merged BPM data: ${tracksWithBPM}/${trackItems.length} tracks`);
+  return mergedTracks;
 }
 
 /**

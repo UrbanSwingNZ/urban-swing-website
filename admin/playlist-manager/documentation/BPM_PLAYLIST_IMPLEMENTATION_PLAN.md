@@ -1,6 +1,6 @@
 # BPM playlist and review implementation plan
 
-Status: proposed for review. No implementation or Spotify changes have been made.
+Status: chunk 1 (protected BPM storage, effective display, Firestore rules and backup inclusion) is implemented locally with tests. Rules have not been deployed and no live Firestore or Spotify records have been changed. The remaining workflows below are planned, not implemented.
 
 ## Goal
 
