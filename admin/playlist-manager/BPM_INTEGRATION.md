@@ -31,7 +31,7 @@ Existing valid destination BPM data is not overwritten. If it differs from an un
 
 1. Use **Configure BPM ranges** to create a separate completed set with the new thresholds, names and playlist count. Do not edit or delete the original set.
 2. Choose **Migrate BPM set**, select the old and new sets, and preview. Managed playlists are accessible only through this dedicated migration flow; ordinary source selectors remain excluded. Tracks appearing in multiple old playlists are combined.
-3. Review unresolved high BPMs and conflicts using playback or **Open in Spotify**, then confirm, halve, correct or skip them. Decisions are shared globally by track ID. After changing a review, preview again before copying. Missing BPMs must be supplied separately; unavailable items are reported.
+3. Review unresolved high BPMs and conflicts using playback, then confirm, halve, correct or skip them. Decisions are shared globally by track ID. After changing a review, preview again before copying. Missing BPMs must be supplied separately; unavailable items are reported.
 4. Confirm the preview to copy eligible tracks to every matching new range. The old playlists and their set remain unchanged. As with ordinary population, preview saves pending checkpoints, and interrupted operations are retried by previewing again.
 
 ## Auditing a set
@@ -52,9 +52,9 @@ An unidentifiable Spotify item can make a missing-membership observation uncerta
 4. Missing BPMs are listed separately without blocking other reviews. Add their scraped data using **Get BPM Data**, then scan again. Saved reviews are remembered; unchanged reviewed tracks are shown in a collapsed group rather than requiring another decision.
 5. Expand an existing review to edit it or choose **Reset review** and explicitly confirm. Reset affects the shared decision in every playlist.
 
-The Spotify player supports play/pause during review and is paused on closing the tool if it is still playing the review track. Full playback requires a ready Premium player. Playback failures are shown explicitly; **Open in Spotify** and **Skip for now** remain available.
+The Spotify player supports play/pause during review and is paused on closing the tool if it is still playing the review track. Full playback requires a ready Premium player. Playback failures are shown explicitly; **Skip for now** remains available.
 
-Corrections and confirmations are global by Spotify track ID. They do not update only one playlist, and they do not overwrite raw scraper-owned records. If selected playlists have differing raw values, the UI shows them together and lets the user choose the value to confirm or correct. It remembers all displayed values as reviewed evidence, avoiding repeated prompts for an unchanged discrepancy; newly observed values still require a decision.
+Corrections and confirmations are global by Spotify track ID. They do not update only one playlist, and they do not overwrite raw scraper-owned records. A single scraped value is shown directly; if selected playlists have differing raw values, the UI shows them together in a selector and lets the user choose the value to confirm or correct. It remembers all displayed values as reviewed evidence, avoiding repeated prompts for an unchanged discrepancy; newly observed values still require a decision.
 
 The review tool never creates, adds, removes or moves Spotify playlist items. When a destination set is selected, it skips its completed track IDs and reuses saved decisions for remaining candidates.
 

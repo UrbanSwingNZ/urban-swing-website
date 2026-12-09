@@ -1,9 +1,9 @@
 import { BaseModal } from '/components/modals/modal-base.js';
-import * as Player from '../spotify-player.js';
 import { showError } from '../playlist-ui.js';
 import { resetBPMReview } from '../tracks/bpm-review-service.js';
 import { classifyBPMReview, saveReviewDecision } from '../tracks/bpm-review-scan.js';
 import { renderReviewResults } from '../tracks/bpm-review-renderer.js';
+import { createBPMReviewPlayback } from '../tracks/bpm-review-playback.js';
 import { listBPMPlaylistSets } from './bpm-set-service.js';
 import { prepareBPMPlaylistPopulation, populateBPMPlaylists } from './bpm-populate-service.js';
 import { renderBPMPopulationPreview } from './bpm-populate-renderer.js';
@@ -53,6 +53,7 @@ export function initBPMMigration() {
   const previewArea = root.querySelector('[data-migration-preview]');
   const reviewProgress = root.querySelector('[data-migration-review-progress]');
   const reviewArea = root.querySelector('[data-migration-reviews]');
+  const playback = createBPMReviewPlayback(reviewArea);
 
   function invalidate(clearReviews = true) {
     preview = null;
@@ -67,8 +68,7 @@ export function initBPMMigration() {
   async function stopPlayback() {
     const uri = playbackUri;
     playbackUri = null;
-    const state = await Player.getCurrentState();
-    if (state?.track_window?.current_track?.uri === uri && !state.paused) await Player.pausePlayback();
+    await playback.stop(uri);
   }
 
   async function run(work, preserveReviews = false) {
@@ -119,6 +119,7 @@ export function initBPMMigration() {
 
   function renderReviews() {
     renderReviewResults(reviewArea, reviewProgress, reviewEntries, reviewCount, completedCount);
+    playback.sync();
   }
 
   async function scan() {
@@ -163,10 +164,7 @@ export function initBPMMigration() {
     }
     run(async () => {
       if (action === 'play') {
-        if (!Player.isReady()) throw new Error('Spotify player is not ready. Open the track in Spotify or skip it.');
-        const state = await Player.getCurrentState();
-        if (state?.track_window?.current_track?.uri === entry.track.uri) await Player.togglePlayback();
-        else await Player.playTrack(entry.track.uri, spotifyAPI.accessToken);
+        await playback.play(entry.track.uri);
         playbackUri = entry.track.uri;
         progress.textContent = 'Playback started or paused.';
         return;

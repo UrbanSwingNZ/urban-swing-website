@@ -1,10 +1,10 @@
 import { BaseModal } from '/components/modals/modal-base.js';
 import * as State from '../playlist-state.js';
-import * as Player from '../spotify-player.js';
 import { showError } from '../playlist-ui.js';
 import { normalizeBPM, resetBPMReview, resolveBPM } from './bpm-review-service.js';
 import { classifyBPMReview, getBPMReviewSources, saveReviewDecision, scanPlaylistBPMs } from './bpm-review-scan.js';
 import { element, renderReviewResults } from './bpm-review-renderer.js';
+import { createBPMReviewPlayback } from './bpm-review-playback.js';
 import { getBPMPlaylistSet, listBPMPlaylistSets } from '../playlists/bpm-set-service.js';
 import { fetchBPMProcessing, isBPMTrackComplete } from '../playlists/bpm-processing-service.js';
 
@@ -59,7 +59,7 @@ export function initBPMReviewTool() {
         <input id="bpm-review-threshold" type="number" min="1" step="1" value="140">
         <button type="button" class="btn-primary" data-review-scan>Scan selected playlists</button>
       </div>
-      <p>Playback requires a ready Spotify Premium player. You can also open a track in Spotify or skip it for now.</p>
+      <p>Playback requires a ready Spotify Premium player. You can skip tracks for now.</p>
       <p data-review-progress role="status" aria-live="polite"></p>
       <p data-review-error role="alert" hidden></p>
       <div data-review-results></div>
@@ -82,6 +82,12 @@ export function initBPMReviewTool() {
   const progress = root.querySelector('[data-review-progress]');
   const errorMessage = root.querySelector('[data-review-error]');
   const results = root.querySelector('[data-review-results]');
+  const playback = createBPMReviewPlayback(results);
+
+  function renderResults() {
+    renderReviewResults(results, progress, entries, sourceTrackCount, completedCount);
+    playback.sync();
+  }
 
   function reportError(message, error) {
     console.error(message, error);
@@ -115,10 +121,7 @@ export function initBPMReviewTool() {
   async function stopReviewPlayback() {
     const uri = playbackUri;
     playbackUri = null;
-    const state = await Player.getCurrentState();
-    if (state?.track_window?.current_track?.uri === uri && !state.paused) {
-      await Player.pausePlayback();
-    }
+    await playback.stop(uri);
   }
 
   async function open() {
@@ -185,7 +188,7 @@ export function initBPMReviewTool() {
       entries = result.entries;
       sourceTrackCount = result.sourceTrackCount;
       completedCount = result.completedCount;
-      renderReviewResults(results, progress, entries, sourceTrackCount, completedCount);
+      renderResults();
     } catch (error) {
       reportError('Could not scan playlists', error);
       progress.textContent = 'Scan failed. No reviews were saved. You can retry.';
@@ -203,26 +206,18 @@ export function initBPMReviewTool() {
     clearError();
     if (action === 'skip') {
       entry.status = 'skipped';
-      renderReviewResults(results, progress, entries, sourceTrackCount, completedCount);
+      renderResults();
       return;
     }
     if (action === 'request-reset' || action === 'cancel-reset') {
       entry.resetPending = action === 'request-reset';
-      renderReviewResults(results, progress, entries, sourceTrackCount, completedCount);
+      renderResults();
       return;
     }
     setBusy(true, action === 'play' ? 'Starting playback...' : 'Saving shared BPM decision...');
     try {
       if (action === 'play') {
-        if (!Player.isReady()) {
-          throw new Error('Spotify player is not ready. Full playback requires Premium; open the track in Spotify or skip it for now.');
-        }
-        const state = await Player.getCurrentState();
-        if (state?.track_window?.current_track?.uri === entry.track.uri) {
-          await Player.togglePlayback();
-        } else {
-          await Player.playTrack(entry.track.uri, spotifyAPI.accessToken);
-        }
+        await playback.play(entry.track.uri);
         playbackUri = entry.track.uri;
         progress.textContent = 'Playback started or paused. Listen, then choose a BPM or skip.';
         return;
@@ -239,7 +234,7 @@ export function initBPMReviewTool() {
       const updated = classifyBPMReview(entry, Number(threshold.value));
       entries = entries.map(item => item.id === entry.id ? updated : item);
       refreshVisibleBPM(updated);
-      renderReviewResults(results, progress, entries, sourceTrackCount);
+      renderResults();
     } catch (error) {
       reportError(action === 'play' ? 'Could not play track' : 'Could not save or reload BPM decision', error);
       progress.textContent = 'The action did not complete. Resolve the error or retry; no songs were copied.';

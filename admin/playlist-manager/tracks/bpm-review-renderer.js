@@ -17,52 +17,67 @@ function button(label, action, className = 'btn-secondary') {
 function renderEntry(entry) {
   const card = element('article', 'bpm-review-entry');
   card.dataset.reviewTrack = entry.id;
-  card.append(element('h4', '', entry.track?.name || 'Unavailable track'));
-  card.append(element('p', '', (entry.track?.artists || []).map(artist => artist.name).join(', ')));
-  card.append(element('p', 'bpm-review-source-names', 'Sources: ' + entry.sources.join(', ')));
+  const header = element('div', 'bpm-review-entry-header');
+  const identity = element('div', 'bpm-review-track-identity');
+  identity.append(element('h4', '', entry.track?.name || 'Unavailable track'));
+  identity.append(element('p', '', (entry.track?.artists || []).map(artist => artist.name).join(', ')));
+  header.append(identity, element('p', 'bpm-review-source-names', 'Sources: ' + entry.sources.join(', ')));
+  card.append(header);
   if (entry.status === 'unavailable') {
     card.append(element('p', '', 'Unavailable or local track: cannot review this item.'));
     return card;
   }
   const values = [...new Set(entry.observations.map(value => value.bpm))];
-  card.append(element('p', '', `Scraped BPM: ${values.join(', ') || 'missing'}. Effective BPM: ${entry.effectiveBpm ?? 'missing'}.`));
+  let baseline;
+  if (values.length) {
+    let label;
+    if (values.length === 1) {
+      label = element('p', 'bpm-review-value', `Scraped value to review: ${values[0]} BPM`);
+      baseline = element('input');
+      baseline.type = 'hidden';
+      baseline.value = values[0];
+    } else {
+      label = element('label', 'bpm-review-value', 'Scraped value to review ');
+      baseline = element('select');
+      values.forEach(value => {
+        const names = entry.observations.filter(item => item.bpm === value)
+          .map(item => item.playlistName).join(', ');
+        const option = element('option', '', `${value} BPM (${names})`);
+        option.value = value;
+        baseline.append(option);
+      });
+      baseline.value = entry.baselineBpm ?? values.find(value =>
+        resolveBPM(value, entry.review).hasConflict) ??
+        (values.includes(entry.review?.reviewedSourceBpm) ? entry.review.reviewedSourceBpm : values[0]);
+    }
+    baseline.dataset.reviewBaseline = '';
+    label.append(baseline);
+    card.append(label);
+  } else {
+    card.append(element('p', '', entry.review ?
+      'Using the protected review; no current scraped BPM is available.' :
+      'Add the missing BPM data using Get BPM Data, then scan again. Other tracks can still be reviewed.'));
+  }
   if (entry.review) {
-    card.append(element('p', '', `Last reviewed from ${entry.review.reviewedSourceBpm} BPM; first observed at ${entry.review.originalBpm} BPM.`));
+    card.append(element('p', '', `Effective BPM: ${entry.effectiveBpm}. Last reviewed from ${entry.review.reviewedSourceBpm} BPM; first observed at ${entry.review.originalBpm} BPM.`));
   }
   if (entry.hasConflict) {
     card.append(element('p', 'bpm-review-warning', 'Scraped data has changed since review. The previous confirmed BPM remains locked until you decide.'));
   }
   if (values.length > 1) {
-    card.append(element('p', 'bpm-review-warning', 'Scraped sources disagree. Choose a value to review below; the decision applies to every playlist. All displayed scraped values will be remembered as reviewed evidence.'));
+    card.append(element('p', 'bpm-review-warning', 'Scraped sources disagree. Choose a value to review; the decision applies to every playlist. All displayed scraped values will be remembered as reviewed evidence.'));
   }
-  const playback = element('div', 'bpm-review-actions');
-  const playButton = button('Play / pause', 'play', 'btn-secondary search-play-btn');
+  const actions = element('div', 'bpm-review-actions');
+  const playButton = button('', 'play', 'btn-secondary search-play-btn');
+  const playIcon = element('i', 'fas fa-play');
+  playIcon.setAttribute('aria-hidden', 'true');
+  playButton.append(playIcon);
   playButton.dataset.trackUri = entry.track.uri;
   playButton.setAttribute('aria-label', 'Play or pause ' + entry.track.name);
-  const spotifyLink = element('a', '', 'Open in Spotify');
-  spotifyLink.href = `https://open.spotify.com/track/${encodeURIComponent(entry.id)}`;
-  spotifyLink.target = '_blank';
-  spotifyLink.rel = 'noopener noreferrer';
-  playback.append(playButton, spotifyLink);
-  card.append(playback);
+  actions.append(playButton);
 
   if (values.length) {
-    const label = element('label', 'bpm-review-value', 'Scraped value to review ');
-    const select = element('select');
-    select.dataset.reviewBaseline = '';
-    values.forEach(value => {
-      const names = entry.observations.filter(item => item.bpm === value)
-        .map(item => item.playlistName).join(', ');
-      const option = element('option', '', `${value} BPM (${names})`);
-      option.value = value;
-      select.append(option);
-    });
-    select.value = entry.baselineBpm ?? values.find(value =>
-      resolveBPM(value, entry.review).hasConflict) ??
-      (values.includes(entry.review?.reviewedSourceBpm) ? entry.review.reviewedSourceBpm : values[0]);
-    label.append(select);
-    const actions = element('div', 'bpm-review-actions');
-    const half = button(`Use half (${Math.ceil(Number(select.value) / 2)})`, 'half');
+    const half = button(`Use half (${Math.ceil(Number(baseline.value) / 2)})`, 'half');
     const custom = element('input');
     custom.type = 'number';
     custom.min = '1';
@@ -72,25 +87,21 @@ function renderEntry(entry) {
     custom.dataset.reviewCustom = '';
     custom.setAttribute('aria-label', 'Correct BPM for ' + entry.track.name);
     actions.append(button('Confirm BPM', 'confirm'), half, custom, button('Save correction', 'custom'));
-    card.append(label, actions);
-  } else {
-    card.append(element('p', '', entry.review ?
-      'Using the protected review; no current scraped BPM is available.' :
-      'Add the missing BPM data using Get BPM Data, then scan again. Other tracks can still be reviewed.'));
   }
-  const footer = element('div', 'bpm-review-actions');
   if (entry.status === 'review' || entry.status === 'ready') {
-    footer.append(button('Skip for now', 'skip'));
+    actions.append(button('Skip for now', 'skip'));
   }
+  card.append(actions);
   if (entry.review) {
+    const footer = element('div', 'bpm-review-actions');
     if (entry.resetPending) {
       card.append(element('p', 'bpm-review-warning', 'Reset the shared review? Every playlist will return to its current scraped BPM.'));
       footer.append(button('Confirm reset', 'reset', 'btn-delete'), button('Keep review', 'cancel-reset'));
     } else {
       footer.append(button('Reset review', 'request-reset'));
     }
+    card.append(footer);
   }
-  card.append(footer);
   return card;
 }
 
