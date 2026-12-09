@@ -3,6 +3,8 @@ import { validateRanges } from './bpm-range-model.js';
 import { fetchBPMData } from '../tracks/bpm-service.js';
 import { normalizeBPM } from '../tracks/bpm-review-service.js';
 import { scanPlaylistBPMs } from '../tracks/bpm-review-scan.js';
+import { completeBPMDestination, fetchBPMProcessing, isBPMTrackComplete,
+  matchingBPMDestinations, rememberBPMCandidates } from './bpm-processing-service.js';
 
 function validateSet(set) {
   if (set.status !== 'complete' || set.ranges.length < 2) throw new Error('Choose a completed playlist set.');
@@ -21,17 +23,26 @@ function validateSet(set) {
   }
 }
 
-function matching(range, bpm) {
-  return (range.min === null || bpm >= range.min) && (range.max === null || bpm <= range.max);
-}
-
 export async function prepareBPMPlaylistPopulation(setId, sources, threshold, onProgress = () => {}) {
   const set = await getBPMPlaylistSet(setId);
   validateSet(set);
   if (!sources.length) throw new Error('Select at least one source playlist.');
-  const scan = await scanPlaylistBPMs(sources, threshold, onProgress);
+  let records = new Map();
+  const scan = await scanPlaylistBPMs(sources, threshold, onProgress, async trackIds => {
+    records = await fetchBPMProcessing(set, trackIds);
+    return new Set([...records].filter(([, record]) => isBPMTrackComplete(record)).map(([id]) => id));
+  });
+  const candidates = scan.entries.filter(entry => entry.status !== 'unavailable');
+  const newCount = candidates.filter(entry => !records.has(entry.id)).length;
+  const unfinishedCount = candidates.length - newCount;
+  candidates.forEach(entry => { entry.processingState = records.has(entry.id) ? 'unfinished' : 'new'; });
+  await rememberBPMCandidates(set, candidates.map(entry => entry.id));
   const sourceData = new Map();
-  for (const source of sources) sourceData.set(source.id, await fetchBPMData(source.id));
+  for (const source of sources) {
+    if (candidates.some(entry => entry.sourceIds.includes(source.id))) {
+      sourceData.set(source.id, await fetchBPMData(source.id));
+    }
+  }
   for (const entry of scan.entries) {
     for (const sourceId of entry.sourceIds || []) {
       const observed = entry.observations.find(observation => observation.playlistId === sourceId)?.bpm ?? null;
@@ -44,15 +55,21 @@ export async function prepareBPMPlaylistPopulation(setId, sources, threshold, on
   const skipped = scan.entries.filter(entry => !['ready', 'reviewed'].includes(entry.status));
   const destinations = [];
   for (const range of set.ranges) {
+    const matches = eligible.filter(entry => matchingBPMDestinations(set, entry.effectiveBpm).includes(range.playlistId));
+    const pending = matches.filter(entry => {
+      const record = records.get(entry.id);
+      return !record || record.bpm !== entry.effectiveBpm ||
+        !record.completedDestinations.includes(range.playlistId);
+    });
+    if (!pending.length) continue;
     const playlist = await spotifyAPI.getPlaylist(range.playlistId);
     if (playlist?.id !== range.playlistId || playlist.owner?.id !== set.spotifyUserId) {
       throw new Error(`Cannot verify access to destination "${range.name}" for this Spotify account.`);
     }
     const items = await spotifyAPI.getAllPlaylistTracks(range.playlistId);
     const present = new Set(items.map(item => item.track?.id).filter(Boolean));
-    const matches = eligible.filter(entry => matching(range, entry.effectiveBpm));
     const destinationData = await fetchBPMData(range.playlistId);
-    for (const entry of matches) {
+    for (const entry of pending) {
       const saved = normalizeBPM(destinationData.get(entry.id)?.bpm);
       if (saved && saved !== entry.effectiveBpm && !entry.review) {
         throw new Error(`"${entry.track.name}" has a different BPM in "${range.name}". Review the track before copying.`);
@@ -60,12 +77,13 @@ export async function prepareBPMPlaylistPopulation(setId, sources, threshold, on
     }
     destinations.push({
       range,
-      additions: matches.filter(entry => !present.has(entry.id)),
-      existing: matches.filter(entry => present.has(entry.id))
+      additions: pending.filter(entry => !present.has(entry.id)),
+      existing: pending.filter(entry => present.has(entry.id))
     });
   }
   return { set, sources, threshold: Number(threshold), sourceData, destinations, skipped,
-    sourceTrackCount: scan.sourceTrackCount };
+    sourceTrackCount: scan.sourceTrackCount, completedCount: scan.completedCount,
+    newCount, unfinishedCount };
 }
 
 function signature(preview) {
@@ -74,6 +92,7 @@ function signature(preview) {
     set,
     sources: preview.sources,
     threshold: preview.threshold,
+    completedCount: preview.completedCount,
     destinations: preview.destinations.map(dest => ({
       id: dest.range.playlistId,
       additions: dest.additions.map(entry => [entry.id, entry.effectiveBpm, entry.observations]),
@@ -151,6 +170,7 @@ export async function populateBPMPlaylists(preview, onProgress = () => {}) {
           added += missing.length;
         }
         await saveDestinationBPMs(destination.range, batch, fresh.sourceData);
+        await completeBPMDestination(fresh.set, batch, destination.range.playlistId);
       }
     }
     return { added, skipped: fresh.skipped.length };

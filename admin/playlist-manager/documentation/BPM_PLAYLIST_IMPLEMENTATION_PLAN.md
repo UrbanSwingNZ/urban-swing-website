@@ -1,6 +1,6 @@
 # BPM playlist and review implementation plan
 
-Status: chunks 1–4 (protected BPM storage/display, review, range configuration and Spotify playlist creation/copying) are implemented locally with tests. Rules have not been deployed and no live Firestore or Spotify records have been changed. Processing checkpoints, migration and auditing below remain planned.
+Status: chunks 1–5 (protected BPM storage/display, review, range configuration, Spotify playlist creation/copying and incremental checkpoints) are implemented locally with tests. Rules have not been deployed and no live Firestore or Spotify records have been changed. Migration and auditing below remain planned.
 
 ## Goal
 
@@ -57,7 +57,7 @@ The separate records protect corrections from scraper overwrites, but do **not**
 
 ### 2. Scan source playlists and review BPMs
 
-- Implemented now: the **Review BPMs** action, source selection/exclusion, adjustable threshold, missing-BPM reporting, playback, confirm/half/custom/skip decisions and explicit review reset. The copy-completion filtering and proposed destination display described below depend on later chunks and are not active yet.
+- Implemented now: **Review BPMs**, source selection/exclusion, optional set-specific completion filtering, adjustable threshold, missing-BPM reporting, playback, confirm/half/custom/skip decisions and explicit review reset. Proposed destination display in review remains future work; the population preview displays destinations.
 - Allow selection of one or more ordinary source playlists. Exclude all tool-managed BPM-range playlists from the normal source selector, with a visible note explaining that they have already been classified and are excluded to avoid redundant review.
 - Read source track IDs from Spotify across all pages and deduplicate them across the selected sources. Compare them with completion records for the selected destination set before loading BPM data or starting review/classification work.
 - Only process new or unfinished tracks. For example, after 200 tracks have completed successfully, a source growing to 250 distinct tracks should produce 50 candidates, not 250 repeated BPM checks. Previously skipped, missing-BPM or failed tracks remain eligible and are shown separately from new tracks.

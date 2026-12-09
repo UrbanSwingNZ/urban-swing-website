@@ -253,6 +253,33 @@ service cloud.firestore {
            request.resource.data.createdAt == resource.data.createdAt));
     }
 
+    // Completion checkpoints are separate from scraper-owned song data.
+    match /bpmPlaylistProcessing/{checkpointId} {
+      function validCheckpoint(data) {
+        return data.keys().hasOnly(['setId', 'spotifyUserId', 'trackId', 'bpm',
+            'requiredDestinations', 'completedDestinations']) &&
+          data.keys().hasAll(['setId', 'spotifyUserId', 'trackId', 'bpm',
+            'requiredDestinations', 'completedDestinations']) &&
+          data.setId is string && data.setId.size() > 0 &&
+          data.spotifyUserId is string && data.spotifyUserId.size() > 0 &&
+          data.trackId is string && data.trackId.size() > 0 &&
+          data.requiredDestinations is list && data.completedDestinations is list &&
+          ((data.bpm == null && data.requiredDestinations.size() == 0 &&
+            data.completedDestinations.size() == 0) ||
+           (data.bpm is int && data.bpm > 0 && data.bpm <= 9007199254740991 &&
+            data.requiredDestinations.size() > 0)) &&
+          exists(/databases/$(database)/documents/bpmPlaylistSets/$(data.setId)) &&
+          get(/databases/$(database)/documents/bpmPlaylistSets/$(data.setId)).data.spotifyUserId == data.spotifyUserId;
+      }
+
+      allow read: if isAdminOrFrontDesk();
+      allow create: if isAdminOrFrontDesk() && validCheckpoint(request.resource.data);
+      allow update: if isAdminOrFrontDesk() && validCheckpoint(request.resource.data) &&
+        request.resource.data.setId == resource.data.setId &&
+        request.resource.data.spotifyUserId == resource.data.spotifyUserId &&
+        request.resource.data.trackId == resource.data.trackId;
+    }
+
     // Playlist Preferences (for Playlist Manager) - allows any user to save their playlist order
     // Uses Spotify user ID as document ID (not Firebase Auth UID)
     match /playlistPreferences/{spotifyUserId} {

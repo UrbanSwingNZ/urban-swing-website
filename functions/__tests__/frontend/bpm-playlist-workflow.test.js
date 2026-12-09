@@ -83,16 +83,21 @@ describe('BPM playlist creation and population', () => {
     context = vm.createContext({
       db, spotifyAPI: api, console,
       fetchBPMData: async (id) => id === 'source' ? raw : destinationData.get(id) || new Map(),
-      scanPlaylistBPMs: async () => ({entries: clone(entries), sourceTrackCount: entries.length}),
+      scanPlaylistBPMs: async (sources, threshold, progress, exclude) => {
+        const completed = exclude ? await exclude(entries.filter((entry) => entry.status !== 'unavailable').map((entry) => entry.id)) : new Set();
+        return {entries: clone(entries.filter((entry) => !completed.has(entry.id))),
+          sourceTrackCount: entries.length, completedCount: completed.size};
+      },
     });
     for (const file of [
       '../../../admin/playlist-manager/tracks/bpm-review-service.js',
       '../../../admin/playlist-manager/playlists/bpm-range-model.js',
       '../../../admin/playlist-manager/playlists/bpm-set-service.js',
+      '../../../admin/playlist-manager/playlists/bpm-processing-service.js',
       '../../../admin/playlist-manager/playlists/bpm-populate-service.js',
     ]) {
       const source = fs.readFileSync(path.join(__dirname, file), 'utf8')
-        .replace(/^import .*;\r?\n/gm, '')
+        .replace(/^import [\s\S]*?;\r?\n/gm, '')
         .replace(/^export /gm, '');
       vm.runInContext(source, context);
     }

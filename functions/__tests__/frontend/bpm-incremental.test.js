@@ -1,0 +1,279 @@
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+describe('Incremental BPM playlist processing', () => {
+  let context;
+  let documents;
+  let playlists;
+  let items;
+  let api;
+  let reviewReads;
+  let sourceReads;
+  let failedCheckpoint;
+
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  const item = (id) => ({track: {id, name: id, uri: `spotify:track:${id}`, artists: []}});
+  const sources = [{id: 'source', name: 'Source'}];
+
+  function sourceTracks(ids, withBpm = () => true) {
+    items.set('source', ids.map(item));
+    documents.set('songData/source', {tracks: ids.filter(withBpm).map((id) => ({
+      spotifyTrackId: id, bpm: 90, trackName: id,
+    }))});
+  }
+
+  function addSet(id, prefix = 'p') {
+    documents.set(`bpmPlaylistSets/${id}`, {
+      name: id, spotifyUserId: 'owner', status: 'complete', overlapsConfirmed: false,
+      operationId: null, createdAt: 123,
+      ranges: [
+        {min: null, max: 85, name: 'Low', playlistId: `${prefix}1`, creation: 'created'},
+        {min: 86, max: 99, name: 'Middle', playlistId: `${prefix}2`, creation: 'created'},
+        {min: 100, max: null, name: 'High', playlistId: `${prefix}3`, creation: 'created'},
+      ],
+    });
+    for (let i = 1; i <= 3; i++) {
+      const playlistId = `${prefix}${i}`;
+      playlists.set(playlistId, {id: playlistId, owner: {id: 'owner'}});
+      items.set(playlistId, []);
+    }
+  }
+
+  beforeEach(() => {
+    documents = new Map();
+    playlists = new Map();
+    items = new Map();
+    reviewReads = [];
+    sourceReads = 0;
+    failedCheckpoint = false;
+    const ref = (collection, id) => {
+      const key = `${collection}/${id}`;
+      return {
+        id, key,
+        get: async () => {
+          if (key === 'songData/source') sourceReads++;
+          return {exists: documents.has(key), data: () => clone(documents.get(key))};
+        },
+      };
+    };
+    const db = {
+      collection: (name) => ({
+        doc: (id) => ref(name, id || 'operation-token'),
+        get: async () => ({
+          forEach: (callback) => {
+            for (const [key, data] of documents) {
+              if (key.startsWith(`${name}/`)) callback({id: key.slice(name.length + 1), data: () => clone(data)});
+            }
+          },
+        }),
+        where: (field, operator, ids) => ({
+          get: async () => {
+            reviewReads.push([...ids]);
+            return {forEach: (callback) => ids.forEach((id) => {
+              if (documents.has(`${name}/${id}`)) {
+                callback({id, data: () => clone(documents.get(`${name}/${id}`))});
+              }
+            })};
+          },
+        }),
+      }),
+      runTransaction: async (callback) => {
+        const writes = [];
+        await callback({
+          get: (doc) => doc.get(),
+          set: (doc, data, options) => writes.push([doc, data, options]),
+          update: (doc, data) => {
+            if (failedCheckpoint && doc.key.startsWith('bpmPlaylistProcessing/') && data.bpm) {
+              throw new Error('Checkpoint write failed');
+            }
+            writes.push([doc, data, {merge: true}]);
+          },
+        });
+        for (const [doc, data, options] of writes) {
+          documents.set(doc.key, options?.merge ? {...documents.get(doc.key), ...clone(data)} : clone(data));
+        }
+      },
+    };
+    api = {
+      getCurrentUser: jest.fn(async () => ({id: 'owner'})),
+      getPlaylist: jest.fn(async (id) => playlists.get(id)),
+      getAllPlaylistTracks: jest.fn(async (id) => clone(items.get(id) || [])),
+      addTracksToPlaylist: jest.fn(async (id, uris) => {
+        items.get(id).push(...uris.map((uri) => item(uri.split(':').pop())));
+      }),
+    };
+    context = vm.createContext({
+      db, spotifyAPI: api, console: {log: jest.fn(), error: jest.fn()},
+      firebase: {firestore: {FieldPath: {documentId: () => '__name__'}}},
+    });
+    for (const file of [
+      '../../../admin/playlist-manager/tracks/bpm-review-service.js',
+      '../../../admin/playlist-manager/tracks/bpm-service.js',
+      '../../../admin/playlist-manager/tracks/bpm-review-scan.js',
+      '../../../admin/playlist-manager/playlists/bpm-range-model.js',
+      '../../../admin/playlist-manager/playlists/bpm-set-service.js',
+      '../../../admin/playlist-manager/playlists/bpm-processing-service.js',
+      '../../../admin/playlist-manager/playlists/bpm-populate-service.js',
+    ]) {
+      const source = fs.readFileSync(path.join(__dirname, file), 'utf8')
+        .replace(/^import [\s\S]*?;\r?\n/gm, '')
+        .replace(/^export /gm, '');
+      vm.runInContext(source, context);
+    }
+    addSet('set');
+  });
+
+  const preview = (set = 'set', selected = sources) =>
+    context.prepareBPMPlaylistPopulation(set, selected, 140);
+
+  it('processes 200 tracks, then only 50 new tracks and no destinations when unchanged', async () => {
+    const ids = Array.from({length: 250}, (_, index) => `track${index}`);
+    sourceTracks(ids.slice(0, 200));
+    const first = await preview();
+    expect(first.newCount).toBe(200);
+    await context.populateBPMPlaylists(first);
+    sourceTracks(ids);
+    reviewReads = [];
+    const second = await preview();
+    expect(second.completedCount).toBe(200);
+    expect(second.newCount).toBe(50);
+    expect(second.destinations[0].additions).toHaveLength(50);
+    expect(reviewReads.flat()).toHaveLength(50);
+    expect(reviewReads.flat()).toEqual(ids.slice(200));
+    await context.populateBPMPlaylists(second);
+    reviewReads = [];
+    sourceReads = 0;
+    api.getPlaylist.mockClear();
+    api.getAllPlaylistTracks.mockClear();
+    const third = await preview();
+    expect(third.completedCount).toBe(250);
+    expect(third.destinations).toHaveLength(0);
+    expect(third.skipped).toHaveLength(0);
+    expect(reviewReads).toHaveLength(0);
+    expect(sourceReads).toBe(0);
+    expect(api.getPlaylist).not.toHaveBeenCalled();
+    expect(api.getAllPlaylistTracks.mock.calls.map((call) => call[0])).toEqual(['source']);
+  });
+
+  it('revisits missing BPM tracks, copying only the five newly supplied values', async () => {
+    const ids = Array.from({length: 200}, (_, index) => `track${index}`);
+    sourceTracks(ids, (id) => Number(id.slice(5)) < 180);
+    const first = await preview();
+    expect(first.skipped).toHaveLength(20);
+    await context.populateBPMPlaylists(first);
+    sourceTracks(ids, (id) => Number(id.slice(5)) < 185);
+    const second = await preview();
+    expect(second.completedCount).toBe(180);
+    expect(second.newCount).toBe(0);
+    expect(second.unfinishedCount).toBe(20);
+    expect(second.destinations[0].additions).toHaveLength(5);
+    expect(second.skipped).toHaveLength(15);
+    await context.populateBPMPlaylists(second);
+    api.getPlaylist.mockClear();
+    const third = await preview();
+    expect(third.completedCount).toBe(185);
+    expect(third.skipped).toHaveLength(15);
+    expect(third.destinations).toHaveLength(0);
+    expect(api.getPlaylist).not.toHaveBeenCalled();
+  });
+
+  it('detects same-count replacements, deduplicates sources and isolates sets', async () => {
+    sourceTracks(['a', 'b']);
+    await context.populateBPMPlaylists(await preview());
+    sourceTracks(['c', 'a']);
+    items.set('other', [item('a'), item('c')]);
+    documents.set('songData/other', {tracks: [
+      {spotifyTrackId: 'a', bpm: 90}, {spotifyTrackId: 'c', bpm: 90},
+    ]});
+    const selected = [...sources, {id: 'other', name: 'Other'}];
+    const changed = await preview('set', selected);
+    expect(changed.completedCount).toBe(1);
+    expect(changed.newCount).toBe(1);
+    expect(changed.destinations[0].additions.map((entry) => entry.id)).toEqual(['c']);
+    addSet('another', 'q');
+    const independent = await preview('another', selected);
+    expect(independent.completedCount).toBe(0);
+    expect(independent.newCount).toBe(2);
+  });
+
+  it('retries only the unfinished destination of an overlapping track', async () => {
+    const set = documents.get('bpmPlaylistSets/set');
+    set.overlapsConfirmed = true;
+    set.ranges[1].min = 85;
+    sourceTracks(['a']);
+    documents.get('songData/source').tracks[0].bpm = 85;
+    api.addTracksToPlaylist.mockImplementationOnce(async (id, uris) => {
+      items.get(id).push(...uris.map((uri) => item(uri.split(':').pop())));
+    }).mockRejectedValueOnce(new Error('Spotify failed'));
+    await expect(context.populateBPMPlaylists(await preview())).rejects.toThrow('Spotify failed');
+    const checkpoint = [...documents.entries()].find(([key]) => key.startsWith('bpmPlaylistProcessing/'))[1];
+    expect(checkpoint.completedDestinations).toEqual(['p1']);
+    api.getPlaylist.mockClear();
+    const retry = await preview();
+    expect(retry.completedCount).toBe(0);
+    expect(retry.destinations.map((destination) => destination.range.playlistId)).toEqual(['p2']);
+    expect(api.getPlaylist.mock.calls.map((call) => call[0])).toEqual(['p2']);
+    await context.populateBPMPlaylists(retry);
+    expect(items.get('p1')).toHaveLength(1);
+    expect(items.get('p2')).toHaveLength(1);
+    expect((await preview()).completedCount).toBe(1);
+  });
+
+  it('reconciles membership after a completion write fails', async () => {
+    sourceTracks(['a']);
+    const first = await preview();
+    failedCheckpoint = true;
+    await expect(context.populateBPMPlaylists(first)).rejects.toThrow('Checkpoint write failed');
+    expect(items.get('p2')).toHaveLength(1);
+    failedCheckpoint = false;
+    const retry = await preview();
+    expect(retry.destinations[0].existing).toHaveLength(1);
+    api.addTracksToPlaylist.mockClear();
+    await context.populateBPMPlaylists(retry);
+    expect(api.addTracksToPlaylist).not.toHaveBeenCalled();
+    expect((await preview()).completedCount).toBe(1);
+  });
+
+  it('records pre-existing destination tracks without adding them again', async () => {
+    sourceTracks(['a']);
+    items.set('p2', [item('a')]);
+    const first = await preview();
+    expect(first.destinations[0].existing).toHaveLength(1);
+    await context.populateBPMPlaylists(first);
+    expect(api.addTracksToPlaylist).not.toHaveBeenCalled();
+    expect((await preview()).completedCount).toBe(1);
+  });
+
+  it('recalculates required destinations if an unfinished track changes BPM', async () => {
+    const set = documents.get('bpmPlaylistSets/set');
+    set.overlapsConfirmed = true;
+    set.ranges[1].min = 85;
+    sourceTracks(['a']);
+    documents.get('songData/source').tracks[0].bpm = 85;
+    api.addTracksToPlaylist.mockImplementationOnce(async (id, uris) => {
+      items.get(id).push(...uris.map((uri) => item(uri.split(':').pop())));
+    }).mockRejectedValueOnce(new Error('Spotify failed'));
+    await expect(context.populateBPMPlaylists(await preview())).rejects.toThrow('Spotify failed');
+    documents.get('songData/source').tracks[0].bpm = 95;
+    const retry = await preview();
+    expect(retry.destinations.map((destination) => destination.range.playlistId)).toEqual(['p2']);
+    await context.populateBPMPlaylists(retry);
+    const checkpoint = [...documents.entries()].find(([key]) => key.startsWith('bpmPlaylistProcessing/'))[1];
+    expect(checkpoint.bpm).toBe(95);
+    expect(checkpoint.requiredDestinations).toEqual(['p2']);
+    expect(checkpoint.completedDestinations).toEqual(['p2']);
+    expect((await preview()).completedCount).toBe(1);
+  });
+
+  it('rejects malformed checkpoints instead of assuming a track is complete', async () => {
+    sourceTracks(['a']);
+    documents.set('bpmPlaylistProcessing/3_seta', {
+      setId: 'set', spotifyUserId: 'owner', trackId: 'a', bpm: 90,
+      requiredDestinations: ['p1'], completedDestinations: ['p1'],
+    });
+    await expect(preview()).rejects.toThrow('Invalid processing destinations');
+    expect(sourceReads).toBe(0);
+    expect(api.getPlaylist).not.toHaveBeenCalled();
+  });
+});

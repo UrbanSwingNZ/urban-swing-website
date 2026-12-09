@@ -39,7 +39,7 @@ export function classifyBPMReview(entry, threshold) {
   return { ...entry, status, effectiveBpm: effective.bpm, hasConflict: conflict };
 }
 
-export async function scanPlaylistBPMs(playlists, threshold = 140, onProgress = () => {}) {
+export async function scanPlaylistBPMs(playlists, threshold = 140, onProgress = () => {}, excludeCompleted = null) {
   const limit = normalizeBPM(threshold);
   if (!limit || !playlists.length) {
     throw new Error('Select at least one source playlist and a positive whole-number threshold');
@@ -52,10 +52,7 @@ export async function scanPlaylistBPMs(playlists, threshold = 140, onProgress = 
   const entries = new Map();
   let sourceTrackCount = 0;
   for (const [index, playlist] of sources.entries()) {
-    const [items, bpmMap] = await Promise.all([
-      spotifyAPI.getAllPlaylistTracks(playlist.id),
-      fetchBPMData(playlist.id)
-    ]);
+    const items = await spotifyAPI.getAllPlaylistTracks(playlist.id);
     sourceTrackCount += items.length;
     items.forEach((item, position) => {
       const track = item.track;
@@ -76,19 +73,28 @@ export async function scanPlaylistBPMs(playlists, threshold = 140, onProgress = 
       const entry = entries.get(track.id);
       if (!entry.sources.includes(playlist.name)) entry.sources.push(playlist.name);
       if (!entry.sourceIds.includes(playlist.id)) entry.sourceIds.push(playlist.id);
-      const bpm = normalizeBPM(bpmMap.get(track.id)?.bpm);
-      if (bpm !== null && !entry.observations.some(observation =>
-        observation.playlistId === playlist.id)) {
-        entry.observations.push({ bpm, playlistId: playlist.id, playlistName: playlist.name });
-      }
     });
     onProgress({ completed: index + 1, total: sources.length, name: playlist.name });
+  }
+  const trackIds = [...entries.values()].filter(entry => entry.status !== 'unavailable').map(entry => entry.id);
+  const completed = excludeCompleted ? await excludeCompleted(trackIds) : new Set();
+  for (const id of completed) entries.delete(id);
+  for (const playlist of sources) {
+    const candidates = [...entries.values()].filter(entry =>
+      entry.status !== 'unavailable' && entry.sourceIds.includes(playlist.id));
+    if (!candidates.length) continue;
+    const bpmMap = await fetchBPMData(playlist.id);
+    candidates.forEach(entry => {
+      const bpm = normalizeBPM(bpmMap.get(entry.id)?.bpm);
+      if (bpm !== null) entry.observations.push({ bpm, playlistId: playlist.id, playlistName: playlist.name });
+    });
   }
   const reviews = await fetchBPMReviews(
     [...entries.values()].filter(entry => entry.status !== 'unavailable').map(entry => entry.id)
   );
   return {
     sourceTrackCount,
+    completedCount: completed.size,
     entries: [...entries.values()].map(entry =>
       classifyBPMReview({ ...entry, review: reviews.get(entry.id) ?? null }, limit))
   };

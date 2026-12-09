@@ -147,6 +147,83 @@ describeEmulator('BPM review Firestore rules', () => {
     expect((await request('DELETE', id)).status).toBe(403);
   });
 
+  it('protects processing checkpoints and keeps their set, account and track identity immutable', async () => {
+    const setId = `${prefix}-checkpoint-set`;
+    const set = {
+      name: {stringValue: 'Swing'},
+      spotifyUserId: {stringValue: 'spotify-user'},
+      ranges: {arrayValue: {values: [{mapValue: {fields: {}}}, {mapValue: {fields: {}}}]}},
+      overlapsConfirmed: {booleanValue: false},
+      status: {stringValue: 'complete'},
+      createdAt: integer(123),
+      operationId: {nullValue: null},
+    };
+    expect((await request('PATCH', `bpmPlaylistSets/${setId}`, set)).status).toBe(200);
+    const id = `bpmPlaylistProcessing/${prefix}-track`;
+    const pending = {
+      setId: {stringValue: setId}, spotifyUserId: {stringValue: 'spotify-user'},
+      trackId: {stringValue: 'track'}, bpm: {nullValue: null},
+      requiredDestinations: {arrayValue: {values: []}},
+      completedDestinations: {arrayValue: {values: []}},
+    };
+    const complete = {...pending, bpm: integer(85),
+      requiredDestinations: {arrayValue: {values: [{stringValue: 'playlist'}]}},
+      completedDestinations: {arrayValue: {values: [{stringValue: 'playlist'}]}}};
+    expect((await request('PATCH', id, pending, 'anonymous')).status).toBe(403);
+    expect((await request('PATCH', id, pending, 'student')).status).toBe(403);
+    expect((await request('PATCH', id, pending, 'admin')).status).toBe(200);
+    expect((await request('GET', id, undefined, 'front-desk')).status).toBe(200);
+    expect((await request('GET', id, undefined, 'anonymous')).status).toBe(403);
+    expect((await request('PATCH', id, complete, 'front-desk')).status).toBe(200);
+    expect((await request('PATCH', id, {...complete, trackId: {stringValue: 'other'}})).status).toBe(403);
+    expect((await request('PATCH', id, {...complete, spotifyUserId: {stringValue: 'other'}})).status).toBe(403);
+    expect((await request('PATCH', id, {...complete, bpm: {doubleValue: 85.5}})).status).toBe(403);
+    expect((await request('DELETE', id)).status).toBe(403);
+  });
+
+  it('allows a 50-record checkpoint batch against one authorized set', async () => {
+    const setId = `${prefix}-batch-set`;
+    const set = {
+      name: {stringValue: 'Swing'}, spotifyUserId: {stringValue: 'spotify-user'},
+      ranges: {arrayValue: {values: [{mapValue: {fields: {}}}, {mapValue: {fields: {}}}]}},
+      overlapsConfirmed: {booleanValue: false}, status: {stringValue: 'complete'},
+      createdAt: integer(123), operationId: {nullValue: null},
+    };
+    expect((await request('PATCH', `bpmPlaylistSets/${setId}`, set)).status).toBe(200);
+    const parent = `projects/${projectId}/databases/(default)/documents`;
+    const writes = Array.from({length: 50}, (_, index) => ({
+      update: {
+        name: `${parent}/bpmPlaylistProcessing/${prefix}-bulk-${index}`,
+        fields: {
+          setId: {stringValue: setId}, spotifyUserId: {stringValue: 'spotify-user'},
+          trackId: {stringValue: `track${index}`}, bpm: {nullValue: null},
+          requiredDestinations: {arrayValue: {values: []}},
+          completedDestinations: {arrayValue: {values: []}},
+        },
+      },
+    }));
+    const response = await fetch(`${root}:commit`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token('admin')}`},
+      body: JSON.stringify({writes}),
+    });
+    expect(response.status).toBe(200);
+    const updates = writes.map((write) => ({
+      update: {
+        ...write.update,
+        fields: {...write.update.fields, bpm: integer(90),
+          requiredDestinations: {arrayValue: {values: [{stringValue: 'playlist'}]}},
+          completedDestinations: {arrayValue: {values: [{stringValue: 'playlist'}]}}},
+      },
+    }));
+    const updateResponse = await fetch(`${root}:commit`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token('admin')}`},
+      body: JSON.stringify({writes: updates}),
+    });
+    expect(updateResponse.status).toBe(200);
+  });
+
   it.each([
     {correctedBpm: {doubleValue: 90.5}},
     {confirmedBpm: integer(0), correctedBpm: integer(0)},

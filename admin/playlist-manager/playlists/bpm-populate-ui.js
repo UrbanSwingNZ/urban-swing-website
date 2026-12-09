@@ -4,6 +4,7 @@ import { getBPMReviewSources } from '../tracks/bpm-review-scan.js';
 import { listBPMPlaylistSets } from './bpm-set-service.js';
 import { prepareBPMPlaylistPopulation, populateBPMPlaylists } from './bpm-populate-service.js';
 import { loadPlaylists } from './playlist-display.js';
+import { matchingBPMDestinations } from './bpm-processing-service.js';
 
 function node(tag, text) {
   const element = document.createElement(tag);
@@ -16,7 +17,7 @@ export function initBPMPopulation() {
   let preview = null;
   const modal = new BaseModal({
     id: 'bpm-populate-modal', title: 'Add tracks to BPM playlists', size: 'large',
-    content: `<p>Choose source playlists and a completed set. Tracks with missing BPMs, unresolved conflicts or unreviewed high BPMs are skipped. Review them using Review BPMs, then preview again.</p>
+    content: `<p>Choose source playlists and a completed set. Completed tracks are skipped; new and unfinished tracks are recorded for later retry. To review high BPMs or conflicts, choose the same set in Review BPMs, then preview again.</p>
       <label>Destination set <select data-populate-set></select></label>
       <label>Review unreviewed BPMs at or above <input type="number" min="1" step="1" value="140" data-populate-threshold></label>
       <fieldset><legend>Source playlists</legend><p>Tool-managed BPM playlists are excluded.</p><div data-populate-sources></div></fieldset>
@@ -108,6 +109,10 @@ export function initBPMPopulation() {
   function render() {
     results.replaceChildren();
     results.append(node('h4', `Preview: ${preview.sourceTrackCount} source entries`));
+    results.append(node('p', `Completed tracks skipped: ${preview.completedCount}. New: ${preview.newCount}. Unfinished: ${preview.unfinishedCount}.`));
+    if (!preview.destinations.length && !preview.skipped.length) {
+      results.append(node('p', 'This set is up to date for the selected sources.'));
+    }
     for (const destination of preview.destinations) {
       const section = node('section');
       section.className = 'bpm-range-row';
@@ -116,9 +121,8 @@ export function initBPMPopulation() {
         section.append(node('p', `${label}: ${entries.length}`));
         const list = node('ul');
         entries.forEach(entry => {
-          const count = preview.destinations.filter(dest =>
-            [...dest.additions, ...dest.existing].some(item => item.id === entry.id)).length;
-          list.append(node('li', `${trackName(entry)} (${entry.effectiveBpm} BPM)${count > 1 ? ` — matches ${count} playlists` : ''}`));
+          const count = matchingBPMDestinations(preview.set, entry.effectiveBpm).length;
+          list.append(node('li', `${trackName(entry)} (${entry.effectiveBpm} BPM, ${entry.processingState})${count > 1 ? ` — matches ${count} playlists` : ''}`));
         });
         section.append(list);
       }
@@ -126,7 +130,8 @@ export function initBPMPopulation() {
     }
     results.append(node('h4', `Skipped or needing review: ${preview.skipped.length}`));
     const skipped = node('ul');
-    preview.skipped.forEach(entry => skipped.append(node('li', `${trackName(entry)}: ${entry.status}`)));
+    preview.skipped.forEach(entry => skipped.append(node('li',
+      `${trackName(entry)}: ${entry.status}${entry.processingState ? ` (${entry.processingState})` : ''}`)));
     results.append(skipped);
     if (preview.destinations.some(dest => dest.additions.length || dest.existing.length)) {
       const add = node('button', 'Confirm and add tracks');
@@ -148,7 +153,10 @@ export function initBPMPopulation() {
         progress.textContent = `Scanned ${state.completed} of ${state.total} sources: ${state.name}`;
       });
       render();
-      progress.textContent = 'Review the proposed additions and skipped tracks before confirming.';
+      progress.textContent = preview.destinations.length ?
+        'Review the proposed additions and skipped tracks before confirming.' :
+        preview.skipped.length ? 'No tracks are ready to add. Resolve the skipped tracks and preview again.' :
+          'The selected sources are up to date for this set.';
     });
   }
 
