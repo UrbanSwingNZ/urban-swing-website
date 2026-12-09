@@ -44,6 +44,13 @@
   width: 110px;
 }
 
+.bpm-review-modal .bpm-review-actions input[data-review-custom] {
+  box-sizing: border-box;
+  width: 150px;
+  max-width: 100%;
+  height: 36px;
+}
+
 .bpm-review-value select {
   max-width: 100%;
 }

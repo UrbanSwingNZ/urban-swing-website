@@ -5,8 +5,7 @@ import { renderRangePreview, renderRangeRows, renderRangeValidation, updateRange
 import { initBPMSetCreation } from './bpm-set-create-ui.js';
 
 export function initBPMRangeSetup() {
-  const draft = { setName: '', lower: '', upper: '', increment: '', ranges: [],
-    lowerName: null, upperName: null, isPublic: false };
+  let draft;
   let replacementPending = false;
   let overlapConfirmationPending = false;
   let previewAccepted = false;
@@ -19,14 +18,15 @@ export function initBPMRangeSetup() {
     content: `
       <p>Design and preview a playlist set before creating it on Spotify.</p>
       <div class="bpm-range-fields">
-        <label>Set name <input type="text" maxlength="100" data-setup="setName"></label>
-        <label>Lowest playlist: BPM and under <input type="number" min="1" step="1" data-setup="lower"></label>
-        <label>Highest playlist: BPM and over <input type="number" min="1" step="1" data-setup="upper"></label>
-        <label>Suggested width (optional) <input type="number" min="1" step="1" data-setup="increment"></label>
+        <label>Set name (optional) <input type="text" maxlength="100" placeholder="e.g. Swing" data-setup="setName"></label>
+        <label><span>Lowest playlist:<br>BPM and under</span> <input type="number" min="1" step="1" placeholder="e.g. 84" data-setup="lower"></label>
+        <label><span>Highest playlist:<br>BPM and over</span> <input type="number" min="1" step="1" placeholder="e.g. 125" data-setup="upper"></label>
+        <label>Suggested width <input type="number" min="1" step="1" placeholder="e.g. 10" data-setup="increment"></label>
       </div>
+      <p>Leave the set name blank for BPM-only playlist names. The set will be identified by an automatically assigned ID.</p>
       <label class="bpm-range-public"><input type="checkbox" data-setup="isPublic"> Make playlists public (default: private)</label>
       <div class="bpm-range-actions">
-        <button type="button" class="btn-secondary" data-action="suggest">Suggest intermediate ranges</button>
+        <button type="button" class="btn-secondary" data-action="suggest" disabled>Preview playlist names</button>
         <button type="button" class="btn-secondary" data-action="add">Add intermediate range</button>
       </div>
       <div data-replace-confirm hidden>
@@ -58,6 +58,19 @@ export function initBPMRangeSetup() {
   const previewArea = root.querySelector('[data-range-preview]');
   const overlapBox = root.querySelector('[data-overlap-confirm]');
   const replaceBox = root.querySelector('[data-replace-confirm]');
+  const suggestButton = root.querySelector('[data-action="suggest"]');
+  const gapSummary = document.createElement('div');
+  gapSummary.className = 'bpm-range-gap-summary';
+  gapSummary.setAttribute('role', 'status');
+  gapSummary.setAttribute('aria-live', 'polite');
+  gapSummary.hidden = true;
+  root.querySelector('.modal-footer').prepend(gapSummary);
+  const suggestionInputs = ['lower', 'upper', 'increment']
+    .map(field => root.querySelector(`[data-setup="${field}"]`));
+
+  function updateSuggestButton() {
+    suggestButton.disabled = suggestionInputs.some(input => !input.value.trim());
+  }
 
   function invalidatePreview() {
     overlapConfirmationPending = false;
@@ -68,7 +81,7 @@ export function initBPMRangeSetup() {
 
   function updateValidation() {
     const result = validateRanges(draft);
-    renderRangeValidation(validation, result);
+    renderRangeValidation(validation, result, gapSummary);
     return result;
   }
 
@@ -134,6 +147,7 @@ export function initBPMRangeSetup() {
     const input = event.target;
     const setup = input.dataset.setup;
     const rangeField = input.dataset.rangeField;
+    if (suggestionInputs.includes(input)) updateSuggestButton();
     if (setup) {
       if (setup === 'isPublic') draft.isPublic = input.checked;
       else if (setup !== 'lower' && setup !== 'upper') draft[setup] = input.value;
@@ -242,6 +256,18 @@ export function initBPMRangeSetup() {
   });
 
   document.getElementById('configure-bpm-ranges-btn').addEventListener('click', () => {
+    if (modal.isOpen) return;
+    draft = { setName: '', lower: '', upper: '', increment: '', ranges: [],
+      lowerName: null, upperName: null, isPublic: false };
+    replacementPending = false;
+    lastValidLower = null;
+    replaceBox.hidden = true;
+    root.querySelectorAll('[data-setup]').forEach(input => {
+      if (input.type === 'checkbox') input.checked = false;
+      else input.value = '';
+    });
+    updateSuggestButton();
+    invalidatePreview();
     clearError();
     render();
     modal.show();

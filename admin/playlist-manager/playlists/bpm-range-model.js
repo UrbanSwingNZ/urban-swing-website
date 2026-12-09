@@ -41,14 +41,15 @@ export function rangeLabel(range) {
 
 export function playlistName(setName, range) {
   const prefix = setName.trim();
-  return prefix ? `${prefix} - ${rangeLabel(range)} BPM` : `${rangeLabel(range)} BPM`;
+  if (prefix) return `${prefix} - ${rangeLabel(range)} BPM`;
+  return range.min === null || range.max === null ?
+    `${rangeLabel(range)} bpm` : `${rangeLabel(range)}bpm`;
 }
 
 export function validateRanges({ setName, lower, upper, ranges, lowerName, upperName, isPublic }) {
   const errors = [];
   const low = normalizeBPM(lower);
   const high = normalizeBPM(upper);
-  if (!setName.trim()) errors.push('Enter a set name.');
   if (!low || !high) {
     errors.push('Enter positive whole-number thresholds for the lowest and highest playlists.');
   }

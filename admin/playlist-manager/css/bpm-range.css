@@ -32,6 +32,24 @@
   max-width: 900px;
 }
 
+#bpm-range-modal .bpm-range-gap-summary {
+  flex: 1 1 0;
+  min-width: 0;
+  max-height: 5em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  align-self: center;
+  color: var(--error);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  #bpm-range-modal .bpm-range-gap-summary {
+    flex: 0 1 auto;
+    align-self: stretch;
+  }
+}
+
 .bpm-range-fields {
   display: flex;
   flex-wrap: wrap;
@@ -39,6 +57,9 @@
 }
 
 .bpm-range-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
   flex: 1 1 180px;
   min-width: 0;
 }
@@ -47,6 +68,7 @@
   display: block;
   box-sizing: border-box;
   width: 100%;
+  margin-top: auto;
 }
 
 .bpm-range-public {
@@ -64,7 +86,29 @@
   gap: var(--space-xs);
 }
 
+.bpm-range-modal .bpm-range-actions .btn-secondary {
+  color: var(--gray-850);
+  background: var(--card-light);
+  border: 1px solid var(--gray-550);
+}
+
+.bpm-range-modal .bpm-range-actions .btn-secondary:hover:not(:disabled) {
+  background: var(--hover-light);
+  border-color: var(--purple-primary);
+}
+
+.bpm-range-modal .bpm-range-actions .btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.bpm-range-modal .bpm-range-actions .btn-secondary:focus-visible {
+  outline: 2px solid var(--purple-primary);
+  outline-offset: 2px;
+}
+
 .bpm-range-row {
+  position: relative;
   border: 1px solid var(--gray-450);
   border-radius: var(--radius-sm);
   margin: var(--space-sm) 0;
@@ -75,8 +119,32 @@
   margin: 0 0 var(--space-xs);
 }
 
+.bpm-range-row-removable h4 {
+  padding-right: 40px;
+}
+
 .bpm-range-row button {
   margin-top: var(--space-xs);
+}
+
+.bpm-range-modal .bpm-range-row .bpm-range-remove {
+  position: absolute;
+  top: var(--space-xs);
+  right: var(--space-xs);
+  width: 36px;
+  color: var(--gray-850);
+  background: var(--card-light);
+  border: 1px solid var(--gray-550);
+}
+
+.bpm-range-modal .bpm-range-row .bpm-range-remove:hover {
+  background: var(--hover-light);
+  border-color: var(--purple-primary);
+}
+
+.bpm-range-modal .bpm-range-row .bpm-range-remove:focus-visible {
+  outline: 2px solid var(--purple-primary);
+  outline-offset: 2px;
 }
 
 .bpm-range-error,

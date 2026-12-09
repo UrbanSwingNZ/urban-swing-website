@@ -31,6 +31,7 @@ it('renders review identity and sources together without a Spotify link', () => 
     track: {name: 'Song title', uri: 'spotify:track:song', artists: [{name: 'Artist'}]},
     observations: [{bpm: 180, playlistName: 'One'}], effectiveBpm: 180, review: null,
   }], 1);
+  expect(progress.textContent).not.toContain('Completed tracks skipped');
   const card = results.children[0].children[1];
   const header = card.children[0];
   expect(header.className).toBe('bpm-review-entry-header');
@@ -56,6 +57,66 @@ it('renders review identity and sources together without a Spotify link', () => 
     .toEqual(['play', 'confirm', 'half', 'custom', 'skip']);
   expect(nodes.filter((node) => node.dataset.reviewAction).map((node) => node.dataset.reviewAction))
     .toEqual(['play', 'confirm', 'half', 'custom', 'skip']);
+});
+
+it('retains the completed-track count for migration review', () => {
+  const source = fs.readFileSync(path.join(__dirname,
+    '../../../admin/playlist-manager/tracks/bpm-review-renderer.js'), 'utf8')
+    .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
+  const context = vm.createContext({document: {createElement: (tag) => new Element(tag)}});
+  vm.runInContext(source, context);
+  const progress = new Element('p');
+  context.renderReviewResults(new Element('div'), progress, [], 10, 4);
+  expect(progress.textContent).toContain('Completed tracks skipped: 4.');
+});
+
+it('opens and scans review sources without a destination-set filter', async () => {
+  const source = fs.readFileSync(path.join(__dirname,
+    '../../../admin/playlist-manager/tracks/bpm-review-ui.js'), 'utf8')
+    .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
+  const controls = new Map();
+  for (const selector of ['[data-review-sources]', '#bpm-review-threshold', '[data-review-scan]',
+    '[data-review-progress]', '[data-review-error]', '[data-review-results]']) {
+    const node = new Element('div');
+    node.addEventListener = jest.fn();
+    controls.set(selector, node);
+  }
+  controls.get('#bpm-review-threshold').value = '140';
+  controls.get('[data-review-sources]').querySelectorAll = () => [
+    {value: 'source', dataset: {playlistName: 'Source'}},
+  ];
+  const root = {
+    classList: {add: jest.fn()},
+    setAttribute: jest.fn(),
+    querySelector: (selector) => controls.get(selector),
+    querySelectorAll: () => [],
+  };
+  let modalContent;
+  const scan = jest.fn(async () => ({entries: [], sourceTrackCount: 1, completedCount: 0}));
+  const context = vm.createContext({
+    BaseModal: class {
+      constructor(options) { this.element = root; modalContent = options.content; }
+      show() { this.isOpen = true; }
+    },
+    State: {getAllPlaylists: () => [], getCurrentPlaylistId: () => 'source'},
+    getBPMReviewSources: async () => [{id: 'source', name: 'Source', bpmManaged: false}],
+    scanPlaylistBPMs: scan,
+    normalizeBPM: Number,
+    element: (tag) => new Element(tag),
+    renderReviewResults: jest.fn(),
+    createBPMReviewPlayback: () => ({sync: jest.fn()}),
+    document: {getElementById: () => ({addEventListener: jest.fn()})},
+    console,
+  });
+  vm.runInContext(source, context);
+  const tool = context.initBPMReviewTool();
+  await tool.open();
+  expect(modalContent).not.toContain('data-review-set');
+  await tool.scan();
+  expect(scan).toHaveBeenCalledTimes(1);
+  expect(scan.mock.calls[0]).toHaveLength(3);
+  expect(scan.mock.calls[0][0][0]).toEqual({id: 'source', name: 'Source'});
+  expect(controls.get('[data-review-error]').hidden).toBe(true);
 });
 
 it('retains the selector when sources report different values', () => {

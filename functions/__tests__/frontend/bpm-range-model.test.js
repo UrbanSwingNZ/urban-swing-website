@@ -99,10 +99,20 @@ describe('BPM playlist range configuration', () => {
       'Each playlist name must be between 1 and 100 characters.');
   });
 
+  it('uses BPM-only playlist names when the set name is blank', () => {
+    const result = model.validateRanges(draft({
+      setName: '  ', lower: 85, upper: 96, ranges: [{min: 86, max: 95, name: null}],
+    }));
+    expect(plain(result.errors)).toEqual([]);
+    expect(plain(result.playlists.map(({name}) => name))).toEqual([
+      '85 and under bpm', '86-95bpm', '96 and over bpm',
+    ]);
+  });
+
   it.each([
     {lower: ''}, {lower: 0}, {upper: 0}, {upper: 1.5},
     {ranges: [{min: 86, max: 85}]}, {ranges: [{min: '', max: 95}]},
-    {ranges: [{min: 86.5, max: 95}]}, {setName: ' '},
+    {ranges: [{min: 86.5, max: 95}]},
   ])('rejects invalid setup values: %j', (invalid) => {
     expect(model.validateRanges(draft(invalid)).errors.length).toBeGreaterThan(0);
   });

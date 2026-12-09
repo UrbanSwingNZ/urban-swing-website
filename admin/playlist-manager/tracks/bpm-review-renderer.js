@@ -105,7 +105,7 @@ function renderEntry(entry) {
   return card;
 }
 
-export function renderReviewResults(results, progress, entries, sourceTrackCount, completedCount = 0) {
+export function renderReviewResults(results, progress, entries, sourceTrackCount, completedCount = null) {
   const expanded = new Map([...results.querySelectorAll('details')].map(details =>
     [details.dataset.reviewStatus, details.open]));
   results.replaceChildren();
@@ -116,7 +116,8 @@ export function renderReviewResults(results, progress, entries, sourceTrackCount
   ];
   const counts = groups.map(([status, title]) =>
     `${title}: ${entries.filter(entry => entry.status === status).length}`);
-  progress.textContent = `${sourceTrackCount} source items scanned. Completed tracks skipped: ${completedCount}. ${counts.join('. ')}.`;
+  const completedSummary = completedCount === null ? '' : ` Completed tracks skipped: ${completedCount}.`;
+  progress.textContent = `${sourceTrackCount} source items scanned.${completedSummary} ${counts.join('. ')}.`;
   groups.forEach(([status, title]) => {
     const matching = entries.filter(entry => entry.status === status);
     if (!matching.length) return;

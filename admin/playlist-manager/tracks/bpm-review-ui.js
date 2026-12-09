@@ -5,8 +5,6 @@ import { normalizeBPM, resetBPMReview, resolveBPM } from './bpm-review-service.j
 import { classifyBPMReview, getBPMReviewSources, saveReviewDecision, scanPlaylistBPMs } from './bpm-review-scan.js';
 import { element, renderReviewResults } from './bpm-review-renderer.js';
 import { createBPMReviewPlayback } from './bpm-review-playback.js';
-import { getBPMPlaylistSet, listBPMPlaylistSets } from '../playlists/bpm-set-service.js';
-import { fetchBPMProcessing, isBPMTrackComplete } from '../playlists/bpm-processing-service.js';
 
 function refreshVisibleBPM(entry) {
   // Keep the objects used by progressive rendering in sync without losing track order.
@@ -38,7 +36,6 @@ export function initBPMReviewTool() {
   let sourcesLoaded = false;
   let entries = [];
   let sourceTrackCount = 0;
-  let completedCount = 0;
   let playbackUri = null;
   const modal = new BaseModal({
     id: 'bpm-review-modal',
@@ -46,9 +43,6 @@ export function initBPMReviewTool() {
     size: 'large',
     content: `
       <p>Review decisions apply to the same Spotify track in every playlist. Original scraped values are kept separately. This tool does not copy or move songs.</p>
-      <label>Only unfinished tracks for set
-        <select data-review-set><option value="">All tracks (no set filter)</option></select>
-      </label>
       <fieldset class="bpm-review-source-fieldset">
         <legend>Source playlists</legend>
         <p id="bpm-review-exclusion-note">Tool-managed BPM-range playlists are excluded because they have already been classified and are not ordinary review sources.</p>
@@ -77,7 +71,6 @@ export function initBPMReviewTool() {
   root.setAttribute('aria-label', 'Review playlist BPMs');
   const sources = root.querySelector('[data-review-sources]');
   const threshold = root.querySelector('#bpm-review-threshold');
-  const setSelect = root.querySelector('[data-review-set]');
   const scanButton = root.querySelector('[data-review-scan]');
   const progress = root.querySelector('[data-review-progress]');
   const errorMessage = root.querySelector('[data-review-error]');
@@ -85,7 +78,7 @@ export function initBPMReviewTool() {
   const playback = createBPMReviewPlayback(results);
 
   function renderResults() {
-    renderReviewResults(results, progress, entries, sourceTrackCount, completedCount);
+    renderReviewResults(results, progress, entries, sourceTrackCount);
     playback.sync();
   }
 
@@ -130,20 +123,11 @@ export function initBPMReviewTool() {
     entries = [];
     results.replaceChildren();
     sources.replaceChildren();
-    setSelect.replaceChildren(element('option', '', 'All tracks (no set filter)'));
-    setSelect.firstElementChild.value = '';
     sourcesLoaded = false;
     modal.show();
     setBusy(true, 'Loading source playlists...');
     try {
-      const [playlists, sets] = await Promise.all([
-        getBPMReviewSources(State.getAllPlaylists()), listBPMPlaylistSets()
-      ]);
-      sets.filter(set => set.status === 'complete').forEach(set => {
-        const option = element('option', '', set.name);
-        option.value = set.id;
-        setSelect.append(option);
-      });
+      const playlists = await getBPMReviewSources(State.getAllPlaylists());
       playlists.forEach(playlist => {
         const label = element('label', 'bpm-review-source');
         const checkbox = element('input');
@@ -178,16 +162,11 @@ export function initBPMReviewTool() {
     results.replaceChildren();
     setBusy(true, 'Scanning source tracks and BPM data...');
     try {
-      const set = setSelect.value ? await getBPMPlaylistSet(setSelect.value) : null;
       const result = await scanPlaylistBPMs(selected, threshold.value, state => {
         progress.textContent = `Scanned ${state.completed} of ${state.total} playlists: ${state.name}`;
-      }, set ? async ids => {
-        const records = await fetchBPMProcessing(set, ids);
-        return new Set([...records].filter(([, record]) => isBPMTrackComplete(record)).map(([id]) => id));
-      } : null);
+      });
       entries = result.entries;
       sourceTrackCount = result.sourceTrackCount;
-      completedCount = result.completedCount;
       renderResults();
     } catch (error) {
       reportError('Could not scan playlists', error);
@@ -265,7 +244,6 @@ export function initBPMReviewTool() {
     setBusy(false, 'Selection changed. Scan to review these sources and threshold.');
   }
   sources.addEventListener('change', invalidateResults);
-  setSelect.addEventListener('change', invalidateResults);
   threshold.addEventListener('input', invalidateResults);
   scanButton.addEventListener('click', scan);
   document.getElementById('review-bpm-btn').addEventListener('click', open);

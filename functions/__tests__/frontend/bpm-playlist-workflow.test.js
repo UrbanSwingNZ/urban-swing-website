@@ -121,6 +121,17 @@ describe('BPM playlist creation and population', () => {
     expect(api.createPlaylist).toHaveBeenCalledTimes(3);
   });
 
+  it('creates and populates an unnamed set without prefixing its playlist names', async () => {
+    const id = await context.startBPMPlaylistSet({...draft(), setName: '  '}, true);
+    const set = await context.resumeBPMPlaylistSet(id);
+    expect(set.name).toBe(`BPM set (${id})`);
+    expect(api.createPlaylist.mock.calls.map(([name]) => name)).toEqual([
+      '85 and under bpm', '85-95bpm', '96 and over bpm',
+    ]);
+    const preview = await context.prepareBPMPlaylistPopulation(id, [{id: 'source', name: 'Source'}], 140);
+    expect((await context.populateBPMPlaylists(preview)).added).toBe(3);
+  });
+
   it('blocks automatic retry after uncertain creation and only links the marked owned playlist', async () => {
     const id = await context.startBPMPlaylistSet(draft(), true);
     api.createPlaylist.mockImplementationOnce(async (name, description) => {

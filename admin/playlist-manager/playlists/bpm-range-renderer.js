@@ -32,7 +32,8 @@ export function renderRangeRows(container, draft) {
     { type: 'upper', min: draft.upper, max: null, name: draft.upperName }
   ];
   rows.forEach(row => {
-    const section = create('section', undefined, 'bpm-range-row');
+    const section = create('section', undefined,
+      row.type === 'middle' ? 'bpm-range-row bpm-range-row-removable' : 'bpm-range-row');
     let heading = row.type === 'middle' ? 'Intermediate playlist' :
       row.type === 'lower' ? 'Lowest playlist' : 'Highest playlist';
     if (row.type === 'middle' && row.min && row.max) heading += `: ${rangeLabel(row)} BPM`;
@@ -49,9 +50,14 @@ export function renderRangeRows(container, draft) {
     fields.append(field('Playlist name', name, 'text', `${row.type}Name`, row.index));
     section.append(fields);
     if (row.type === 'middle') {
-      const remove = create('button', 'Remove range', 'btn-secondary');
+      const remove = create('button', undefined, 'btn-secondary bpm-range-remove');
       remove.type = 'button';
       remove.dataset.removeRange = row.index;
+      remove.setAttribute('aria-label', 'Remove intermediate range');
+      remove.title = 'Remove range';
+      const icon = create('i', undefined, 'fas fa-times');
+      icon.setAttribute('aria-hidden', 'true');
+      remove.append(icon);
       section.append(remove);
     }
     container.append(section);
@@ -72,16 +78,15 @@ export function updateRangeRows(container, draft) {
   });
 }
 
-export function renderRangeValidation(container, result) {
+export function renderRangeValidation(container, result, gapSummary) {
   container.replaceChildren();
-  const messages = [
-    ...result.errors,
-    ...result.gaps.map(gap => `Uncovered BPM: ${gap.min === gap.max ? gap.min : `${gap.min}-${gap.max}`}.`)
-  ];
-  if (!messages.length && !result.overlaps.length) {
+  const gaps = result.gaps.map(gap => gap.min === gap.max ? gap.min : `${gap.min}-${gap.max}`);
+  gapSummary.textContent = gaps.length ? `Uncovered BPM: ${gaps.join(', ')}.` : '';
+  gapSummary.hidden = !gaps.length;
+  if (!result.errors.length && !result.gaps.length && !result.overlaps.length) {
     container.append(create('p', 'All positive BPMs are covered without overlaps.'));
   }
-  messages.forEach(message => container.append(create('p', message, 'bpm-range-error')));
+  result.errors.forEach(message => container.append(create('p', message, 'bpm-range-error')));
   result.overlaps.forEach(overlap => {
     const first = result.playlists[overlap.first].name;
     const second = result.playlists[overlap.second].name;

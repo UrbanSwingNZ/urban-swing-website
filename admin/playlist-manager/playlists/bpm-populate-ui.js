@@ -17,7 +17,7 @@ export function initBPMPopulation() {
   let preview = null;
   const modal = new BaseModal({
     id: 'bpm-populate-modal', title: 'Add tracks to BPM playlists', size: 'large',
-    content: `<p>Choose source playlists and a completed set. Completed tracks are skipped; new and unfinished tracks are recorded for later retry. To review high BPMs or conflicts, choose the same set in Review BPMs, then preview again.</p>
+    content: `<p>Choose source playlists and a completed set. Completed tracks are skipped; new and unfinished tracks are recorded for later retry. Review high BPMs or conflicts in Review BPMs, then preview again.</p>
       <label>Destination set <select data-populate-set></select></label>
       <label>Review unreviewed BPMs at or above <input type="number" min="1" step="1" value="140" data-populate-threshold></label>
       <fieldset><legend>Source playlists</legend><p>Tool-managed BPM playlists are excluded.</p><div data-populate-sources></div></fieldset>

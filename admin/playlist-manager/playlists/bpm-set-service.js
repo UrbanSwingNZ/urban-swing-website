@@ -67,7 +67,7 @@ export async function startBPMPlaylistSet(draft, overlapsConfirmed) {
   const ref = db.collection('bpmPlaylistSets').doc();
   const ranges = validation.playlists.map(range => ({ ...range, playlistId: null, creation: 'pending' }));
   await ref.set({
-    name: draft.setName.trim(), spotifyUserId, ranges,
+    name: draft.setName.trim() || `BPM set (${ref.id})`, spotifyUserId, ranges,
     overlapsConfirmed: validation.overlaps.length > 0 && overlapsConfirmed,
     status: 'creating', createdAt: Date.now(), operationId: null
   });
