@@ -1,7 +1,7 @@
 # BPM Data Integration
 
 ## Overview
-Playlist Manager combines scraped BPM data from `songData` with protected, track-level decisions from `bpmReviews`. Protected storage, review, range configuration, Spotify playlist creation, previewed copying and incremental processing checkpoints are implemented. Migration and auditing remain separate implementation chunks.
+Playlist Manager combines scraped BPM data from `songData` with protected, track-level decisions from `bpmReviews`. Protected storage, review, range configuration, Spotify playlist creation, previewed copying, incremental processing, migration and read-only auditing are implemented.
 
 ## Configuring BPM ranges
 
@@ -21,9 +21,26 @@ The draft is in memory until **Create Spotify playlists** is selected after prev
 
 Each run reads the full source track list to detect additions, removals and replacements, then skips completed track IDs before loading BPM reviews or destination playlists. A preview records new and unfinished tracks as pending even when they are missing BPM or need review. Completion is recorded per destination only after Spotify membership and required BPM metadata are saved. Unfinished overlapping destinations are retried independently, and completion is shared across sources targeting the same set. A different set has separate checkpoints.
 
-Existing playlists created before checkpoints were introduced require one reconciliation run: already-present tracks are checked and recorded without being added again. Ordinary scans do not restore tracks manually removed after completion; the planned read-only audit will report discrepancies. Concurrent external Spotify edits cannot be made atomic with the membership check. Migration and auditing are not implemented yet.
+Existing playlists created before checkpoints were introduced require one reconciliation run: already-present tracks are checked and recorded without being added again. Ordinary scans do not restore tracks manually removed after completion; the read-only audit reports discrepancies. Concurrent external Spotify edits cannot be made atomic with the membership check.
 
 Existing valid destination BPM data is not overwritten. If it differs from an unreviewed source BPM, preview stops and asks for a shared review; lower the review threshold if necessary to review that source track. A protected review supplies the effective BPM across playlists.
+
+## Migrating to different ranges
+
+1. Use **Configure BPM ranges** to create a separate completed set with the new thresholds, names and playlist count. Do not edit or delete the original set.
+2. Choose **Migrate BPM set**, select the old and new sets, and preview. Managed playlists are accessible only through this dedicated migration flow; ordinary source selectors remain excluded. Tracks appearing in multiple old playlists are combined.
+3. Review unresolved high BPMs and conflicts using playback or **Open in Spotify**, then confirm, halve, correct or skip them. Decisions are shared globally by track ID. After changing a review, preview again before copying. Missing BPMs must be supplied separately; unavailable items are reported.
+4. Confirm the preview to copy eligible tracks to every matching new range. The old playlists and their set remain unchanged. As with ordinary population, preview saves pending checkpoints, and interrupted operations are retried by previewing again.
+
+## Auditing a set
+
+Choose **Audit BPM set**, select a completed set and run the audit. It reads Spotify membership, destination BPM data, protected reviews and all set checkpoints, including records for tracks no longer in any destination. It reports separately:
+
+- Present tracks without a completed checkpoint (possible external additions or unfinished processing).
+- Expected memberships not observed, incomplete processing and tracks outside their current range.
+- Missing BPM evidence, changed or conflicting scraped values, and unavailable or local Spotify items.
+
+An unidentifiable Spotify item can make a missing-membership observation uncertain. Conflicting unreviewed scraped values are not treated as a definitive BPM; a protected review remains authoritative even when its evidence changes. The audit never modifies Spotify playlists, BPM reviews or processing records. Results reflect separate reads, not an atomic Spotify snapshot.
 
 ## Reviewing playlist BPMs
 

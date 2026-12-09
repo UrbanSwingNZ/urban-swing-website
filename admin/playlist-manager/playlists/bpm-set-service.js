@@ -38,6 +38,25 @@ export async function getBPMPlaylistSet(setId) {
   return { id: setId, ...await ownedSet(ref) };
 }
 
+export function validateBPMPlaylistSet(set) {
+  if (set.status !== 'complete' || !Array.isArray(set.ranges) || set.ranges.length < 2) {
+    throw new Error('Choose a completed playlist set.');
+  }
+  const ranges = set.ranges;
+  const validation = validateRanges({
+    setName: set.name, lower: ranges[0].max, upper: ranges[ranges.length - 1].min,
+    lowerName: ranges[0].name, upperName: ranges[ranges.length - 1].name,
+    ranges: ranges.slice(1, -1), isPublic: false
+  });
+  if (ranges[0].min !== null || ranges[ranges.length - 1].max !== null ||
+      validation.errors.length || validation.gaps.length ||
+      (validation.overlaps.length && !set.overlapsConfirmed) ||
+      ranges.some(range => range.creation !== 'created' || !range.playlistId) ||
+      new Set(ranges.map(range => range.playlistId)).size !== ranges.length) {
+    throw new Error('The saved playlist set is incomplete or invalid.');
+  }
+}
+
 export async function startBPMPlaylistSet(draft, overlapsConfirmed) {
   const validation = validateRanges(draft);
   if (validation.errors.length || validation.gaps.length ||

@@ -69,6 +69,15 @@ describe('Incremental BPM playlist processing', () => {
         }),
         where: (field, operator, ids) => ({
           get: async () => {
+            if (operator === '==') {
+              return {forEach: (callback) => {
+                for (const [key, data] of documents) {
+                  if (key.startsWith(`${name}/`) && data[field] === ids) {
+                    callback({id: key.slice(name.length + 1), data: () => clone(data)});
+                  }
+                }
+              }};
+            }
             reviewReads.push([...ids]);
             return {forEach: (callback) => ids.forEach((id) => {
               if (documents.has(`${name}/${id}`)) {
@@ -105,7 +114,8 @@ describe('Incremental BPM playlist processing', () => {
     };
     context = vm.createContext({
       db, spotifyAPI: api, console: {log: jest.fn(), error: jest.fn()},
-      firebase: {firestore: {FieldPath: {documentId: () => '__name__'}}},
+      firebase: {firestore: {FieldPath: {documentId: () => '__name__'},
+        FieldValue: {serverTimestamp: () => 123}}},
     });
     for (const file of [
       '../../../admin/playlist-manager/tracks/bpm-review-service.js',
@@ -115,6 +125,7 @@ describe('Incremental BPM playlist processing', () => {
       '../../../admin/playlist-manager/playlists/bpm-set-service.js',
       '../../../admin/playlist-manager/playlists/bpm-processing-service.js',
       '../../../admin/playlist-manager/playlists/bpm-populate-service.js',
+      '../../../admin/playlist-manager/playlists/bpm-audit-service.js',
     ]) {
       const source = fs.readFileSync(path.join(__dirname, file), 'utf8')
         .replace(/^import [\s\S]*?;\r?\n/gm, '')
@@ -276,4 +287,144 @@ describe('Incremental BPM playlist processing', () => {
     expect(sourceReads).toBe(0);
     expect(api.getPlaylist).not.toHaveBeenCalled();
   });
+
+    it('migrates deduplicated tracks using protected reviews and overlapping ranges without changing the old set', async () => {
+      addSet('old', 'o');
+      const target = documents.get('bpmPlaylistSets/set');
+      target.overlapsConfirmed = true;
+      target.ranges[1].min = 85;
+      items.set('o1', [item('overlap'), item('fast'), item('missing')]);
+      items.set('o2', [item('overlap'), item('fast')]);
+      documents.set('songData/o1', {tracks: [
+        {spotifyTrackId: 'overlap', bpm: 85}, {spotifyTrackId: 'fast', bpm: 180},
+      ]});
+      documents.set('songData/o2', {tracks: [
+        {spotifyTrackId: 'overlap', bpm: 85}, {spotifyTrackId: 'fast', bpm: 180},
+      ]});
+      const oldTracks = clone([...items.entries()].filter(([id]) => id.startsWith('o')));
+      const oldSet = clone(documents.get('bpmPlaylistSets/old'));
+      let result = await context.prepareBPMPlaylistPopulation('set', [], 140, () => {}, 'old');
+      expect(result.newCount).toBe(3);
+      expect(result.skipped.map((entry) => entry.status).sort()).toEqual(['missing', 'review']);
+      const fast = result.skipped.find((entry) => entry.id === 'fast');
+      await context.saveReviewDecision(fast, 'half', 180);
+      result = await context.prepareBPMPlaylistPopulation('set', [], 140, () => {}, 'old');
+      expect(result.destinations.map((destination) => [
+        destination.range.playlistId, destination.additions.map((entry) => entry.id),
+      ])).toEqual([['p1', ['overlap']], ['p2', ['overlap', 'fast']]]);
+      await context.populateBPMPlaylists(result);
+      expect(items.get('p1').map((entry) => entry.track.id)).toEqual(['overlap']);
+      expect(items.get('p2').map((entry) => entry.track.id)).toEqual(['overlap', 'fast']);
+      expect([...items.entries()].filter(([id]) => id.startsWith('o'))).toEqual(oldTracks);
+      expect(documents.get('bpmPlaylistSets/old')).toEqual(oldSet);
+      expect((await context.prepareBPMPlaylistPopulation('set', [], 140, () => {}, 'old')).completedCount).toBe(2);
+    });
+
+    it('rejects same or shared source sets before writing checkpoints', async () => {
+      addSet('old', 'o');
+      items.set('o1', [item('a')]);
+      documents.set('songData/o1', {tracks: [{spotifyTrackId: 'a', bpm: 80}]});
+      await expect(context.prepareBPMPlaylistPopulation('set', [], 140, () => {}, 'set'))
+        .rejects.toThrow('different source and destination');
+      documents.get('bpmPlaylistSets/old').ranges[0].playlistId = 'p1';
+      await expect(context.prepareBPMPlaylistPopulation('set', [], 140, () => {}, 'old'))
+        .rejects.toThrow('must not share playlists');
+      expect([...documents.keys()].filter((key) => key.startsWith('bpmPlaylistProcessing/'))).toHaveLength(0);
+      await expect(context.scanPlaylistBPMs([{id: 'p1', name: 'managed'}])).rejects.toThrow('cannot be used');
+    });
+
+    it('rechecks a migration preview before copying and retries partial overlapping additions', async () => {
+      addSet('old', 'o');
+      const target = documents.get('bpmPlaylistSets/set');
+      target.overlapsConfirmed = true;
+      target.ranges[1].min = 85;
+      items.set('o1', [item('a')]);
+      documents.set('songData/o1', {tracks: [{spotifyTrackId: 'a', bpm: 85}]});
+      const first = await context.prepareBPMPlaylistPopulation('set', [], 140, () => {}, 'old');
+      items.set('o1', [item('a'), item('b')]);
+      documents.get('songData/o1').tracks.push({spotifyTrackId: 'b', bpm: 85});
+      await expect(context.populateBPMPlaylists(first)).rejects.toThrow('Preview again');
+      expect(api.addTracksToPlaylist).not.toHaveBeenCalled();
+      const next = await context.prepareBPMPlaylistPopulation('set', [], 140, () => {}, 'old');
+      api.addTracksToPlaylist.mockImplementationOnce(async (id, uris) => {
+        items.get(id).push(...uris.map((uri) => item(uri.split(':').pop())));
+      }).mockRejectedValueOnce(new Error('Spotify failed'));
+      await expect(context.populateBPMPlaylists(next)).rejects.toThrow('Spotify failed');
+      const retry = await context.prepareBPMPlaylistPopulation('set', [], 140, () => {}, 'old');
+      expect(retry.destinations.map((destination) => destination.range.playlistId)).toEqual(['p2']);
+      await context.populateBPMPlaylists(retry);
+      expect(items.get('p1')).toHaveLength(2);
+      expect(items.get('p2')).toHaveLength(2);
+      expect(items.get('o1')).toHaveLength(2);
+    });
+
+    it('audits missing, untracked, incomplete, out-of-range and conflicting evidence without writes', async () => {
+      const set = documents.get('bpmPlaylistSets/set');
+      set.overlapsConfirmed = true;
+      set.ranges[1].min = 85;
+      sourceTracks(['complete', 'partial']);
+      documents.get('songData/source').tracks.forEach((track) => { track.bpm = 85; });
+      const initial = await preview();
+      api.addTracksToPlaylist.mockImplementationOnce(async (id, uris) => {
+        items.get(id).push(...uris.map((uri) => item(uri.split(':').pop())));
+      }).mockRejectedValueOnce(new Error('Spotify failed'));
+      await expect(context.populateBPMPlaylists(initial)).rejects.toThrow('Spotify failed');
+      const retry = await preview();
+      await context.populateBPMPlaylists(retry);
+      const cleanReport = await context.auditBPMPlaylistSet('set');
+      expect(cleanReport.missing).toHaveLength(0);
+      expect(cleanReport.outOfRange).toHaveLength(0);
+      const partial = documents.get('bpmPlaylistProcessing/3_setpartial');
+      partial.completedDestinations = ['p1'];
+      items.set('p2', [item('partial'), item('external'), {track: null}]);
+      items.get('p1').push(item('conflict'), item('locked'), item('no-evidence'));
+      items.get('p2').push(item('conflict'), item('locked'));
+      documents.get('songData/p1').tracks.push(
+        {spotifyTrackId: 'conflict', bpm: 80}, {spotifyTrackId: 'locked', bpm: 180});
+      documents.get('songData/p2').tracks.push(
+        {spotifyTrackId: 'conflict', bpm: 90}, {spotifyTrackId: 'locked', bpm: 190},
+        {spotifyTrackId: 'external', bpm: 120});
+      documents.set('bpmReviews/locked', {
+        originalBpm: 180, reviewedSourceBpm: 180, reviewedSourceBpms: [180],
+        confirmedBpm: 90, correctedBpm: 90, status: 'corrected',
+      });
+      const before = clone([...documents.entries()]);
+      const spotifyBefore = clone([...items.entries()]);
+      api.addTracksToPlaylist.mockClear();
+      const writes = jest.spyOn(context.db, 'runTransaction');
+      const report = await context.auditBPMPlaylistSet('set');
+      expect(report.missing.some((entry) => entry.trackId === 'complete' && entry.playlist === 'Middle')).toBe(true);
+      expect(report.incomplete.some((entry) => entry.trackId === 'partial')).toBe(true);
+      expect(report.untracked.some((entry) => entry.trackId === 'partial' && entry.reason.includes('unfinished'))).toBe(true);
+      expect(report.untracked.some((entry) => entry.trackId === 'external')).toBe(true);
+      expect(report.outOfRange.some((entry) => entry.trackId === 'external')).toBe(true);
+      expect(report.outOfRange.some((entry) => entry.trackId === 'locked' && entry.playlist === 'Low' && entry.bpm === 90)).toBe(true);
+      expect(report.outOfRange.some((entry) => entry.trackId === 'conflict')).toBe(false);
+      expect(report.conflicts.map((entry) => entry.trackId).sort()).toEqual(['conflict', 'locked']);
+      expect(report.missingEvidence.some((entry) => entry.trackId === 'no-evidence')).toBe(true);
+      expect(report.unavailable).toHaveLength(1);
+      expect([...documents.entries()]).toEqual(before);
+      expect([...items.entries()]).toEqual(spotifyBefore);
+      expect(api.addTracksToPlaylist).not.toHaveBeenCalled();
+      expect(writes).not.toHaveBeenCalled();
+    });
+
+    it('audits completed records even when their track is absent from every destination', async () => {
+      sourceTracks(['lost']);
+      await context.populateBPMPlaylists(await preview());
+      items.set('p2', []);
+      const report = await context.auditBPMPlaylistSet('set');
+      expect(report.missing.map((entry) => entry.trackId)).toEqual(['lost']);
+      expect(report.missingEvidence.map((entry) => entry.trackId)).toEqual([]);
+    });
+
+    it('fails audit when playlist ownership or checkpoint reads cannot be verified', async () => {
+      api.getPlaylist.mockResolvedValueOnce({id: 'p1', owner: {id: 'other'}});
+      await expect(context.auditBPMPlaylistSet('set')).rejects.toThrow('Cannot verify access');
+      api.getPlaylist.mockReset();
+      api.getPlaylist.mockImplementation(async (id) => playlists.get(id));
+      documents.set('bpmPlaylistProcessing/invalid', {setId: 'set', trackId: 'bad'});
+      await expect(context.auditBPMPlaylistSet('set')).rejects.toThrow('Invalid processing checkpoint ID');
+      expect(api.addTracksToPlaylist).not.toHaveBeenCalled();
+    });
 });

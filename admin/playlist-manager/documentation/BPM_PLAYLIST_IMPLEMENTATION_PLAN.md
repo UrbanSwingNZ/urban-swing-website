@@ -1,6 +1,6 @@
 # BPM playlist and review implementation plan
 
-Status: chunks 1–5 (protected BPM storage/display, review, range configuration, Spotify playlist creation/copying and incremental checkpoints) are implemented locally with tests. Rules have not been deployed and no live Firestore or Spotify records have been changed. Migration and auditing below remain planned.
+Status: chunks 1–6 (protected BPM storage/display, review, range configuration, Spotify playlist creation/copying, incremental checkpoints, migration and read-only auditing) are implemented locally with tests. Rules have not been deployed and no live Firestore or Spotify records have been changed.
 
 ## Goal
 

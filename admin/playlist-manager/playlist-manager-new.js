@@ -12,6 +12,8 @@ import { BaseModal } from '/components/modals/modal-base.js';
 import { initBPMReviewTool } from './tracks/bpm-review-ui.js';
 import { initBPMRangeSetup } from './playlists/bpm-range-ui.js';
 import { initBPMPopulation } from './playlists/bpm-populate-ui.js';
+import { initBPMMigration } from './playlists/bpm-migration-ui.js';
+import { initBPMAudit } from './playlists/bpm-audit-ui.js';
 
 // ========================================
 // INITIALIZATION
@@ -89,6 +91,8 @@ function setupEventListeners() {
   initBPMReviewTool();
   initBPMRangeSetup();
   initBPMPopulation();
+  initBPMMigration();
+  initBPMAudit();
 
   // Connect Spotify buttons
   document.getElementById('connect-spotify-prompt-btn')?.addEventListener('click', Auth.handleSpotifyConnect);

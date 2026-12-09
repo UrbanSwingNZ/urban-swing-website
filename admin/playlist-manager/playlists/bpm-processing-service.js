@@ -59,6 +59,19 @@ export async function fetchBPMProcessing(set, trackIds) {
   return records;
 }
 
+export async function listBPMProcessing(set) {
+  const snapshot = await db.collection('bpmPlaylistProcessing').where('setId', '==', set.id).get();
+  const records = new Map();
+  snapshot.forEach(doc => {
+    const record = doc.data();
+    if (doc.id !== documentId(set.id, record.trackId) || records.has(record.trackId)) {
+      throw new Error(`Invalid processing checkpoint ID: ${doc.id}.`);
+    }
+    records.set(record.trackId, validateRecord(set, record.trackId, record));
+  });
+  return records;
+}
+
 export async function rememberBPMCandidates(set, trackIds) {
   const ids = [...new Set(trackIds)];
   for (let offset = 0; offset < ids.length; offset += 50) {

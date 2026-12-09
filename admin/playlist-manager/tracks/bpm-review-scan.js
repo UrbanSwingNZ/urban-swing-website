@@ -1,5 +1,6 @@
 import { fetchBPMData } from './bpm-service.js';
 import { fetchBPMReviews, normalizeBPM, resolveBPM, saveBPMReview } from './bpm-review-service.js';
+import { getBPMPlaylistSet, validateBPMPlaylistSet } from '../playlists/bpm-set-service.js';
 
 export async function getBPMReviewSources(playlists) {
   const snapshot = await db.collection('bpmPlaylistSets').get();
@@ -48,7 +49,26 @@ export async function scanPlaylistBPMs(playlists, threshold = 140, onProgress = 
   if (sources.some(playlist => playlist.bpmManaged)) {
     throw new Error('BPM-range playlists cannot be used as review sources');
   }
+  return scanVerifiedSources(sources, limit, onProgress, excludeCompleted);
+}
 
+export async function scanBPMMigrationSource(setId, threshold = 140, onProgress = () => {}, excludeCompleted = null) {
+  const limit = normalizeBPM(threshold);
+  if (!limit) throw new Error('Enter a positive whole-number review threshold.');
+  const sourceSet = await getBPMPlaylistSet(setId);
+  validateBPMPlaylistSet(sourceSet);
+  const sources = sourceSet.ranges.map(range => ({ id: range.playlistId, name: range.name }));
+  for (const source of sources) {
+    const playlist = await spotifyAPI.getPlaylist(source.id);
+    if (playlist?.id !== source.id || playlist.owner?.id !== sourceSet.spotifyUserId) {
+      throw new Error(`Cannot verify access to migration source "${source.name}".`);
+    }
+  }
+  const scan = await scanVerifiedSources(sources, limit, onProgress, excludeCompleted);
+  return { ...scan, sourceSet };
+}
+
+async function scanVerifiedSources(sources, limit, onProgress, excludeCompleted) {
   const entries = new Map();
   let sourceTrackCount = 0;
   for (const [index, playlist] of sources.entries()) {

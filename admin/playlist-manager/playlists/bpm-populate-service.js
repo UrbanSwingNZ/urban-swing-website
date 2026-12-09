@@ -1,37 +1,31 @@
-import { getBPMPlaylistSet } from './bpm-set-service.js';
-import { validateRanges } from './bpm-range-model.js';
+import { getBPMPlaylistSet, validateBPMPlaylistSet } from './bpm-set-service.js';
 import { fetchBPMData } from '../tracks/bpm-service.js';
 import { normalizeBPM } from '../tracks/bpm-review-service.js';
-import { scanPlaylistBPMs } from '../tracks/bpm-review-scan.js';
+import { scanPlaylistBPMs, scanBPMMigrationSource } from '../tracks/bpm-review-scan.js';
 import { completeBPMDestination, fetchBPMProcessing, isBPMTrackComplete,
   matchingBPMDestinations, rememberBPMCandidates } from './bpm-processing-service.js';
 
-function validateSet(set) {
-  if (set.status !== 'complete' || set.ranges.length < 2) throw new Error('Choose a completed playlist set.');
-  const ranges = set.ranges;
-  const validation = validateRanges({
-    setName: set.name, lower: ranges[0].max, upper: ranges[ranges.length - 1].min,
-    lowerName: ranges[0].name, upperName: ranges[ranges.length - 1].name,
-    ranges: ranges.slice(1, -1), isPublic: false
-  });
-  if (ranges[0].min !== null || ranges[ranges.length - 1].max !== null ||
-      validation.errors.length || validation.gaps.length ||
-      (validation.overlaps.length && !set.overlapsConfirmed) ||
-      ranges.some(range => range.creation !== 'created' || !range.playlistId) ||
-      new Set(ranges.map(range => range.playlistId)).size !== ranges.length) {
-    throw new Error('The saved playlist set is incomplete or invalid.');
-  }
-}
-
-export async function prepareBPMPlaylistPopulation(setId, sources, threshold, onProgress = () => {}) {
+export async function prepareBPMPlaylistPopulation(setId, sources, threshold, onProgress = () => {}, migrationSourceId = null) {
   const set = await getBPMPlaylistSet(setId);
-  validateSet(set);
-  if (!sources.length) throw new Error('Select at least one source playlist.');
+  validateBPMPlaylistSet(set);
+  if (!migrationSourceId && !sources.length) throw new Error('Select at least one source playlist.');
+  if (migrationSourceId === setId) throw new Error('Choose different source and destination sets.');
   let records = new Map();
-  const scan = await scanPlaylistBPMs(sources, threshold, onProgress, async trackIds => {
+  const excludeCompleted = async trackIds => {
     records = await fetchBPMProcessing(set, trackIds);
     return new Set([...records].filter(([, record]) => isBPMTrackComplete(record)).map(([id]) => id));
-  });
+  };
+  const scan = migrationSourceId ?
+    await scanBPMMigrationSource(migrationSourceId, threshold, onProgress, excludeCompleted) :
+    await scanPlaylistBPMs(sources, threshold, onProgress, excludeCompleted);
+  const sourceSet = scan.sourceSet || null;
+  if (sourceSet) {
+    sources = sourceSet.ranges.map(range => ({ id: range.playlistId, name: range.name }));
+    const destinationIds = new Set(set.ranges.map(range => range.playlistId));
+    if (sources.some(source => destinationIds.has(source.id))) {
+      throw new Error('Source and destination sets must not share playlists.');
+    }
+  }
   const candidates = scan.entries.filter(entry => entry.status !== 'unavailable');
   const newCount = candidates.filter(entry => !records.has(entry.id)).length;
   const unfinishedCount = candidates.length - newCount;
@@ -81,7 +75,7 @@ export async function prepareBPMPlaylistPopulation(setId, sources, threshold, on
       existing: pending.filter(entry => present.has(entry.id))
     });
   }
-  return { set, sources, threshold: Number(threshold), sourceData, destinations, skipped,
+  return { set, sources, sourceSet, threshold: Number(threshold), sourceData, destinations, skipped,
     sourceTrackCount: scan.sourceTrackCount, completedCount: scan.completedCount,
     newCount, unfinishedCount };
 }
@@ -90,6 +84,7 @@ function signature(preview) {
   const { operationId, ...set } = preview.set;
   return JSON.stringify({
     set,
+    sourceSet: preview.sourceSet,
     sources: preview.sources,
     threshold: preview.threshold,
     completedCount: preview.completedCount,
@@ -152,7 +147,8 @@ export async function populateBPMPlaylists(preview, onProgress = () => {}) {
   });
   let failure = null;
   try {
-    const fresh = await prepareBPMPlaylistPopulation(preview.set.id, preview.sources, preview.threshold);
+    const fresh = await prepareBPMPlaylistPopulation(preview.set.id, preview.sources, preview.threshold,
+      () => {}, preview.sourceSet?.id ?? null);
     if (signature(fresh) !== signature(preview)) {
       throw new Error('Sources, reviews or destination contents changed. Preview again before adding tracks.');
     }

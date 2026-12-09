@@ -4,7 +4,7 @@ import { getBPMReviewSources } from '../tracks/bpm-review-scan.js';
 import { listBPMPlaylistSets } from './bpm-set-service.js';
 import { prepareBPMPlaylistPopulation, populateBPMPlaylists } from './bpm-populate-service.js';
 import { loadPlaylists } from './playlist-display.js';
-import { matchingBPMDestinations } from './bpm-processing-service.js';
+import { renderBPMPopulationPreview } from './bpm-populate-renderer.js';
 
 function node(tag, text) {
   const element = document.createElement(tag);
@@ -102,46 +102,6 @@ export function initBPMPopulation() {
     });
   }
 
-  function trackName(entry) {
-    return entry.track?.name || entry.id;
-  }
-
-  function render() {
-    results.replaceChildren();
-    results.append(node('h4', `Preview: ${preview.sourceTrackCount} source entries`));
-    results.append(node('p', `Completed tracks skipped: ${preview.completedCount}. New: ${preview.newCount}. Unfinished: ${preview.unfinishedCount}.`));
-    if (!preview.destinations.length && !preview.skipped.length) {
-      results.append(node('p', 'This set is up to date for the selected sources.'));
-    }
-    for (const destination of preview.destinations) {
-      const section = node('section');
-      section.className = 'bpm-range-row';
-      section.append(node('h4', destination.range.name));
-      for (const [label, entries] of [['To add', destination.additions], ['Already present', destination.existing]]) {
-        section.append(node('p', `${label}: ${entries.length}`));
-        const list = node('ul');
-        entries.forEach(entry => {
-          const count = matchingBPMDestinations(preview.set, entry.effectiveBpm).length;
-          list.append(node('li', `${trackName(entry)} (${entry.effectiveBpm} BPM, ${entry.processingState})${count > 1 ? ` — matches ${count} playlists` : ''}`));
-        });
-        section.append(list);
-      }
-      results.append(section);
-    }
-    results.append(node('h4', `Skipped or needing review: ${preview.skipped.length}`));
-    const skipped = node('ul');
-    preview.skipped.forEach(entry => skipped.append(node('li',
-      `${trackName(entry)}: ${entry.status}${entry.processingState ? ` (${entry.processingState})` : ''}`)));
-    results.append(skipped);
-    if (preview.destinations.some(dest => dest.additions.length || dest.existing.length)) {
-      const add = node('button', 'Confirm and add tracks');
-      add.type = 'button';
-      add.className = 'btn-primary';
-      add.dataset.populateConfirm = 'true';
-      results.append(add);
-    }
-  }
-
   async function scan() {
     invalidate();
     const selected = [...sources.querySelectorAll('input:checked:not(:disabled)')]
@@ -152,7 +112,7 @@ export function initBPMPopulation() {
       preview = await prepareBPMPlaylistPopulation(setSelect.value, selected, threshold.value, state => {
         progress.textContent = `Scanned ${state.completed} of ${state.total} sources: ${state.name}`;
       });
-      render();
+      renderBPMPopulationPreview(results, preview);
       progress.textContent = preview.destinations.length ?
         'Review the proposed additions and skipped tracks before confirming.' :
         preview.skipped.length ? 'No tracks are ready to add. Resolve the skipped tracks and preview again.' :
