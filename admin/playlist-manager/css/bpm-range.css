@@ -1,7 +1,31 @@
-.bpm-tools-toolbar {
+.bpm-tools-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+
+#bpm-tools-modal .bpm-tools-actions button {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start !important;
   gap: var(--space-xs);
+  min-height: 44px;
+  height: auto !important;
+  line-height: 1.3 !important;
+  text-align: left;
+  color: var(--gray-850);
+  background: var(--card-light);
+  border: 1px solid var(--gray-550);
+}
+
+#bpm-tools-modal .bpm-tools-actions button:hover {
+  background: var(--hover-light);
+  border-color: var(--purple-primary);
+}
+
+#bpm-tools-modal .bpm-tools-actions button i {
+  flex: 0 0 1.1em;
+  text-align: center;
 }
 
 .bpm-range-modal .modal-content {

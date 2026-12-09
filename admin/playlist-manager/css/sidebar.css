@@ -34,7 +34,21 @@
 
 .sidebar-actions {
   display: flex;
-  gap: var(--space-xs);
+  gap: 4px;
+}
+
+.sidebar-header .sidebar-actions button.btn-icon {
+  padding: 4px !important;
+}
+
+@media (max-width: 1024px) {
+  .sidebar-header {
+    padding: var(--space-sm);
+  }
+
+  .sidebar-header h3 {
+    font-size: 0.95rem;
+  }
 }
 
 .btn-icon {
@@ -51,6 +65,56 @@
 .btn-icon:hover {
   background: var(--hover-light);
   transform: rotate(180deg);
+}
+
+.sidebar-search-toggle:hover {
+  transform: none;
+}
+
+.sidebar-search-toggle.is-filtered {
+  color: var(--purple-primary);
+  background: var(--hover-light);
+}
+
+.sidebar-bpm-tools {
+  padding: var(--space-sm) 20px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.sidebar-bpm-tools button {
+  width: 100%;
+}
+
+.playlist-search-panel {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition: max-height 250ms ease, opacity 200ms ease, visibility 0s linear 250ms;
+}
+
+.playlist-search-panel.is-open {
+  max-height: 100px;
+  opacity: 1;
+  visibility: visible;
+  transition: max-height 250ms ease, opacity 200ms ease, visibility 0s;
+}
+
+.playlist-search-panel .search-box {
+  transform: translateY(-8px);
+  transition: transform 250ms ease;
+}
+
+.playlist-search-panel.is-open .search-box {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playlist-search-panel,
+  .playlist-search-panel.is-open,
+  .playlist-search-panel .search-box {
+    transition: none;
+  }
 }
 
 /* Search Box */
@@ -362,6 +426,10 @@
 @media (max-width: 768px) {
   /* Hide desktop sidebar completely on mobile - we use mobile playlist selector instead */
   .pm-sidebar {
+    display: none;
+  }
+
+  .sidebar-bpm-tools {
     display: none;
   }
 

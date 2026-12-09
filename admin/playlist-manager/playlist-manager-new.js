@@ -14,6 +14,8 @@ import { initBPMRangeSetup } from './playlists/bpm-range-ui.js';
 import { initBPMPopulation } from './playlists/bpm-populate-ui.js';
 import { initBPMMigration } from './playlists/bpm-migration-ui.js';
 import { initBPMAudit } from './playlists/bpm-audit-ui.js';
+import { initBPMTools } from './playlists/bpm-tools-ui.js';
+import { initPlaylistSidebarSearch } from './playlists/playlist-sidebar-search.js';
 
 // ========================================
 // INITIALIZATION
@@ -88,6 +90,8 @@ async function initializeApp() {
 // ========================================
 
 function setupEventListeners() {
+  initBPMTools();
+  initPlaylistSidebarSearch();
   initBPMReviewTool();
   initBPMRangeSetup();
   initBPMPopulation();

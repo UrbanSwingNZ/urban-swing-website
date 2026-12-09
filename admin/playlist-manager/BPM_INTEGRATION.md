@@ -3,6 +3,8 @@
 ## Overview
 Playlist Manager combines scraped BPM data from `songData` with protected, track-level decisions from `bpmReviews`. Protected storage, review, range configuration, Spotify playlist creation, previewed copying, incremental processing, migration and read-only auditing are implemented.
 
+On a wider screen, choose **BPM playlist tools** in the playlist sidebar to open the tool menu. The launcher is hidden on mobile screens (768px wide or less).
+
 ## Configuring BPM ranges
 
 Choose **Configure BPM ranges** to draft a set name, inclusive end thresholds and any number of intermediate ranges. Optionally enter a whole-number width and generate suggestions; the width does not constrain later edits. Changes to a range's end shift later ranges while preserving their widths, relative gaps or overlaps, and manually edited names. The highest threshold does not move automatically. Adding or removing a range is explicit; regenerating asks before replacing existing ranges and names.
@@ -44,7 +46,7 @@ An unidentifiable Spotify item can make a missing-membership observation uncerta
 
 ## Reviewing playlist BPMs
 
-1. Connect Spotify, then choose **Review BPMs** above the main playlist area. The current ordinary playlist is selected initially; select any additional source playlists.
+1. Connect Spotify, then choose **BPM playlist tools** in the sidebar and **Review BPMs**. The current ordinary playlist is selected initially; select any additional source playlists.
 2. Optionally select the destination set to review only tracks not completed for that set. Without a selected set, the tool retains its original all-tracks behavior. Set the whole-number review threshold (default: 140, inclusive), then choose **Scan selected playlists**. All source pages are read, and repeated track IDs are combined into one review entry.
 3. Expand **Review needed** to listen, confirm the scraped BPM, use half (always rounded up), enter a whole-number correction, or skip for now. Decisions are saved individually, not with a final Save All action.
 4. Missing BPMs are listed separately without blocking other reviews. Add their scraped data using **Get BPM Data**, then scan again. Saved reviews are remembered; unchanged reviewed tracks are shown in a collapsed group rather than requiring another decision.

@@ -1,8 +1,3 @@
-.bpm-tools-toolbar {
-  padding: var(--space-xs) var(--space-md);
-  border-bottom: 1px solid var(--gray-450);
-}
-
 .bpm-review-modal .modal-content {
   max-width: 900px;
 }
