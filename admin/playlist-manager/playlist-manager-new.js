@@ -9,6 +9,14 @@ import * as Player from './spotify-player.js';
 import * as State from './playlist-state.js';
 import { initMobilePlaylistSelector } from './mobile-playlist-selector.js';
 import { BaseModal } from '/components/modals/modal-base.js';
+import { initBPMReviewTool } from './tracks/bpm-review-ui.js';
+import { initBPMRangeSetup } from './playlists/bpm-range-ui.js';
+import { initBPMPopulation } from './playlists/bpm-populate-ui.js';
+import { initBPMMigration } from './playlists/bpm-migration-ui.js';
+import { initBPMAudit } from './playlists/bpm-audit-ui.js';
+import { initBPMTools } from './playlists/bpm-tools-ui.js';
+import { initPlaylistSidebarSearch } from './playlists/playlist-sidebar-search.js';
+import { initBPMSort } from './tracks/bpm-sort-ui.js';
 
 // ========================================
 // INITIALIZATION
@@ -83,6 +91,15 @@ async function initializeApp() {
 // ========================================
 
 function setupEventListeners() {
+  initBPMTools();
+  initPlaylistSidebarSearch();
+  initBPMReviewTool();
+  initBPMRangeSetup();
+  initBPMPopulation();
+  initBPMMigration();
+  initBPMAudit();
+  initBPMSort();
+
   // Connect Spotify buttons
   document.getElementById('connect-spotify-prompt-btn')?.addEventListener('click', Auth.handleSpotifyConnect);
   document.getElementById('spotify-disconnect-btn')?.addEventListener('click', Auth.handleSpotifyDisconnect);

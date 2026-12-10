@@ -72,7 +72,7 @@ export async function loadTracks(playlistId) {
       if (playlistItem) {
         const countEl = playlistItem.querySelector('.playlist-item-count');
         if (countEl) {
-          countEl.innerHTML = `${currentTracks.length} tracks • <span class="playlist-item-duration">${formattedDuration}</span>`;
+          countEl.innerHTML = `${currentTracks.length} tracks <span class="playlist-item-duration">${formattedDuration}</span>`;
         }
       }
       

@@ -2,24 +2,23 @@
 // Handles playlist menu display and actions
 
 import * as State from '../playlist-state.js';
+import { showError } from '../playlist-ui.js';
+import { getBPMReviewSources } from '../tracks/bpm-review-scan.js';
 import { openRenamePlaylistModal, handleDeletePlaylist, handleRemovePlaylistFromLibrary } from './playlist-crud.js';
+
+let closeDesktopMenu = null;
 
 /**
  * Show playlist menu (desktop dropdown or mobile bottom sheet)
  */
 export function showPlaylistMenu(button, playlist, isMobile = false) {
-  // Close any other open menus
+  const existingMenu = !isMobile && button.closest('.playlist-item-actions').querySelector('.playlist-menu');
+
+  if (closeDesktopMenu) closeDesktopMenu();
   document.querySelectorAll('.playlist-menu').forEach(menu => menu.remove());
   document.querySelectorAll('.playlist-menu-mobile-overlay').forEach(overlay => overlay.remove());
   
-  // Check if menu is already open for this button (only for desktop)
-  if (!isMobile) {
-    const existingMenu = button.closest('.playlist-item-actions').querySelector('.playlist-menu');
-    if (existingMenu) {
-      existingMenu.remove();
-      return; // Toggle off - don't create new menu
-    }
-  }
+  if (existingMenu) return;
   
   State.setPlaylistMenuTarget(playlist);
   
@@ -117,29 +116,44 @@ export function showPlaylistMenu(button, playlist, isMobile = false) {
         </button>
       `;
     }
-    
     // Position under the action button
     const actions = button.closest('.playlist-item-actions');
     actions.appendChild(menu);
+
+    const closeMenu = () => {
+      menu.remove();
+      document.removeEventListener('click', closeOnOutsideClick);
+      if (closeDesktopMenu === closeMenu) closeDesktopMenu = null;
+    };
+    const closeOnOutsideClick = (e) => {
+      if (!menu.contains(e.target) && !button.contains(e.target)) closeMenu();
+    };
+    closeDesktopMenu = closeMenu;
     
-    // Add click handlers
-    menu.querySelectorAll('button').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const action = e.currentTarget.dataset.action;
-        handlePlaylistMenuAction(action, playlist);
-        menu.remove();
-      });
+    menu.addEventListener('click', (e) => {
+      const actionButton = e.target.closest('button[data-action]');
+      if (!actionButton || !menu.contains(actionButton)) return;
+      e.stopPropagation();
+      const action = actionButton.dataset.action;
+      closeMenu();
+      handlePlaylistMenuAction(action, playlist);
+    });
+
+    getBPMReviewSources([playlist]).then(([source]) => {
+      if (!menu.isConnected || source.bpmManaged) return;
+      menu.insertAdjacentHTML('afterbegin', `
+        <button data-action="review-bpm">
+          <i class="fas fa-headphones"></i> <span>Review BPM</span>
+        </button>
+      `);
+    }).catch(error => {
+      console.error('Could not check BPM review availability:', error);
+      if (menu.isConnected) showError('Could not check BPM review availability: ' + error.message);
     });
     
     // Close menu on outside click
     setTimeout(() => {
-      const closeMenu = (e) => {
-        if (!menu.contains(e.target) && e.target !== button) {
-          menu.remove();
-          document.removeEventListener('click', closeMenu);
-        }
-      };
-      document.addEventListener('click', closeMenu);
+      if (menu.isConnected) document.addEventListener('click', closeOnOutsideClick);
     }, 10);
   }
 }
@@ -148,7 +162,9 @@ export function showPlaylistMenu(button, playlist, isMobile = false) {
  * Route menu action to appropriate handler
  */
 function handlePlaylistMenuAction(action, playlist) {
-  if (action === 'rename') {
+  if (action === 'review-bpm') {
+    document.dispatchEvent(new CustomEvent('review-playlist-bpm', { detail: { playlistId: playlist.id } }));
+  } else if (action === 'rename') {
     openRenamePlaylistModal(playlist);
   } else if (action === 'delete') {
     // Set as current for deletion

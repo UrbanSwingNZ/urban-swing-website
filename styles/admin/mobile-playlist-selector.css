@@ -212,6 +212,35 @@
     background-color: var(--bg-purple-medium);
   }
 
+  .mobile-playlists-list .playlist-set-warning {
+    padding: var(--space-sm) 20px;
+    color: var(--text-color);
+    cursor: default;
+  }
+
+  .mobile-playlist-set summary {
+    display: flex;
+    align-items: center;
+    padding: var(--space-sm) 20px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .mobile-playlist-set summary::after {
+    content: '\25b8';
+    margin-left: auto;
+  }
+
+  .mobile-playlist-set details[open] > summary::after {
+    transform: rotate(90deg);
+  }
+
+  .mobile-playlist-set ul {
+    list-style: none;
+    padding: 0 0 0 var(--space-md);
+    margin: 0;
+  }
+
   .mobile-playlists-list a {
     display: flex;
     align-items: center;

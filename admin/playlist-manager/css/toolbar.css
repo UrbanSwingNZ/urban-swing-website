@@ -43,6 +43,7 @@
 
 .toolbar-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-xs);
   align-items: center;
   margin-left: auto;
@@ -134,6 +135,7 @@ button:not(.track-menu button):not(.playlist-menu button),
   .btn-secondary,
   .btn-danger,
   .btn-filter,
+  #sort-bpm-btn,
   #add-tracks-btn,
   #delete-playlist-btn {
     padding: 6px 10px !important;
