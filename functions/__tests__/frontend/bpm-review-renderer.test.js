@@ -82,9 +82,9 @@ it('opens and scans review sources without a destination-set filter', async () =
     controls.set(selector, node);
   }
   controls.get('#bpm-review-threshold').value = '140';
-  controls.get('[data-review-sources]').querySelectorAll = () => [
-    {value: 'source', dataset: {playlistName: 'Source'}},
-  ];
+  controls.get('[data-review-sources]').querySelectorAll = () =>
+    controls.get('[data-review-sources]').children.map((label) => label.children[0])
+      .filter((input) => input.checked && !input.disabled);
   const root = {
     classList: {add: jest.fn()},
     setAttribute: jest.fn(),
@@ -92,20 +92,29 @@ it('opens and scans review sources without a destination-set filter', async () =
     querySelectorAll: () => [],
   };
   let modalContent;
+  const listeners = {};
   const scan = jest.fn(async () => ({entries: [], sourceTrackCount: 1, completedCount: 0}));
   const context = vm.createContext({
     BaseModal: class {
       constructor(options) { this.element = root; modalContent = options.content; }
       show() { this.isOpen = true; }
+      hide() { this.isOpen = false; }
     },
     State: {getAllPlaylists: () => [], getCurrentPlaylistId: () => 'source'},
-    getBPMReviewSources: async () => [{id: 'source', name: 'Source', bpmManaged: false}],
+    getBPMReviewSources: async () => [
+      {id: 'source', name: 'Source', bpmManaged: false},
+      {id: 'target', name: 'Target', bpmManaged: false},
+      {id: 'managed', name: 'Managed', bpmManaged: true},
+    ],
     scanPlaylistBPMs: scan,
     normalizeBPM: Number,
     element: (tag) => new Element(tag),
     renderReviewResults: jest.fn(),
     createBPMReviewPlayback: () => ({sync: jest.fn()}),
-    document: {getElementById: () => ({addEventListener: jest.fn()})},
+    document: {
+      getElementById: () => ({addEventListener: jest.fn()}),
+      addEventListener: (type, handler) => { listeners[type] = handler; },
+    },
     console,
   });
   vm.runInContext(source, context);
@@ -117,6 +126,21 @@ it('opens and scans review sources without a destination-set filter', async () =
   expect(scan.mock.calls[0]).toHaveLength(3);
   expect(scan.mock.calls[0][0][0]).toEqual({id: 'source', name: 'Source'});
   expect(controls.get('[data-review-error]').hidden).toBe(true);
+
+  tool.close();
+  await listeners['review-playlist-bpm']({detail: {playlistId: 'target'}});
+  const checkboxes = () => controls.get('[data-review-sources]').children.map((label) => label.children[0]);
+  expect(checkboxes().filter((input) => input.checked).map((input) => input.value)).toEqual(['target']);
+
+  tool.close();
+  await tool.open('managed');
+  expect(checkboxes().filter((input) => input.checked)).toHaveLength(0);
+  expect(controls.get('[data-review-progress]').textContent).toContain('excluded');
+
+  tool.close();
+  await tool.open('missing');
+  expect(checkboxes().filter((input) => input.checked)).toHaveLength(0);
+  expect(controls.get('[data-review-progress]').textContent).toContain('unavailable');
 });
 
 it('retains the selector when sources report different values', () => {

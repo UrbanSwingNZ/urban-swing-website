@@ -153,7 +153,7 @@
 }
 
 .playlists-list li {
-  padding: var(--space-sm) 20px;
+  padding: var(--space-sm) 12px;
   cursor: pointer;
   transition: all var(--transition-fast);
   border-left: 3px solid transparent;
@@ -170,10 +170,77 @@
   font-weight: 600;
 }
 
-.playlist-item {
+.playlists-list li.playlist-no-results,
+.playlists-list li.playlist-set-warning {
+  padding: 20px;
+  text-align: center;
+  color: #888;
+  cursor: default;
+}
+
+.playlists-list.ordering-unavailable .playlist-drag-handle,
+.playlists-list.ordering-unavailable .set-drag-handle {
+  visibility: hidden;
+}
+
+.playlists-list > li.playlist-set {
+  padding: 0;
+  border-left: 0;
+  cursor: default;
+}
+
+.playlists-list > li.playlist-set:hover {
+  background: transparent;
+}
+
+.playlist-set summary {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
+  padding: var(--space-sm) 20px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.playlist-set summary:hover {
+  background: var(--hover-light);
+}
+
+.playlist-set summary::after {
+  content: '\25b8';
+  margin-left: auto;
+}
+
+.playlist-set details[open] > summary::after {
+  transform: rotate(90deg);
+}
+
+.playlist-set-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.playlist-set-list {
+  list-style: none;
+  padding: 0 0 0 var(--space-xs);
+  margin: 0;
+}
+
+.set-drag-handle {
+  color: var(--gray-650);
+  cursor: move;
+  padding: 4px;
+  opacity: 0;
+}
+
+.playlist-set summary:hover .set-drag-handle {
+  opacity: 1;
+}
+
+.playlist-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
   width: 100%;
   position: relative;
 }
@@ -218,7 +285,8 @@
   transition: opacity 0.2s;
 }
 
-.playlist-item:hover .playlist-item-actions {
+.playlist-item:hover .playlist-item-actions,
+.playlist-item-actions:has(.playlist-menu.show) {
   opacity: 1;
 }
 
@@ -393,13 +461,6 @@
   }
 }
 
-.playlist-item img {
-  width: 50px;
-  height: 50px;
-  border-radius: var(--radius-sm);
-  object-fit: cover;
-}
-
 .playlist-item-info {
   flex: 1;
   min-width: 0;
@@ -407,7 +468,7 @@
 }
 
 .playlist-item-name {
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   font-weight: 500;
   white-space: normal;
   overflow-wrap: break-word;
@@ -420,6 +481,10 @@
   font-size: 0.85rem;
   color: var(--gray-650);
   user-select: none;
+}
+
+.playlist-item-count .playlist-item-duration {
+  display: block;
 }
 
 /* Mobile Sidebar */

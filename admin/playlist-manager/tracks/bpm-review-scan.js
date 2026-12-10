@@ -4,9 +4,10 @@ import { getBPMPlaylistSet, validateBPMPlaylistSet } from '../playlists/bpm-set-
 
 export async function getBPMReviewSources(playlists) {
   const snapshot = await db.collection('bpmPlaylistSets').get();
-  const managedIds = new Set();
+  const managedSets = new Map();
   snapshot.forEach(doc => {
-    const ranges = doc.data().ranges;
+    const data = doc.data();
+    const ranges = data.ranges;
     if (!Array.isArray(ranges)) {
       throw new Error('Invalid managed playlist configuration: ' + doc.id);
     }
@@ -15,12 +16,19 @@ export async function getBPMReviewSources(playlists) {
           (range.playlistId != null && typeof range.playlistId !== 'string')) {
         throw new Error('Invalid managed playlist configuration: ' + doc.id);
       }
-      if (range.playlistId) managedIds.add(range.playlistId);
+      if (range.playlistId) {
+        const sets = managedSets.get(range.playlistId) || [];
+        if (!sets.some(set => set.id === doc.id)) {
+          sets.push({ id: doc.id, name: data.name || `BPM set (${doc.id})` });
+        }
+        managedSets.set(range.playlistId, sets);
+      }
     });
   });
   return playlists.map(playlist => ({
     ...playlist,
-    bpmManaged: managedIds.has(playlist.id)
+    bpmManaged: managedSets.has(playlist.id),
+    bpmSets: managedSets.get(playlist.id) || []
   }));
 }
 

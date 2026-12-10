@@ -88,4 +88,177 @@ describe('Playlist sidebar controls', () => {
     mobile.change({matches: true});
     expect(modal.isOpen).toBe(false);
   });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])('only offers BPM review when managed is %s', async (managed, eligible) => {
+    const menu = {
+      isConnected: false, addEventListener: jest.fn(), insertAdjacentHTML: jest.fn(),
+      remove() { this.isConnected = false; },
+    };
+    const actions = {
+      querySelector: () => menu.isConnected ? menu : null,
+      appendChild: () => { menu.isConnected = true; },
+    };
+    const button = {closest: () => actions};
+    const getBPMReviewSources = jest.fn(async (playlists) =>
+      playlists.map((playlist) => ({...playlist, bpmManaged: managed})));
+    const context = load('playlist-ui-handlers.js', {
+      State: {setPlaylistMenuTarget: jest.fn(), isPlaylistOwnedByCurrentUser: () => true},
+      getBPMReviewSources, showError: jest.fn(), window: {}, console, setTimeout: jest.fn(),
+      document: {
+        createElement: () => menu, querySelectorAll: () => [],
+        addEventListener: jest.fn(), removeEventListener: jest.fn(),
+      },
+    });
+    const playlist = {id: 'playlist'};
+    context.showPlaylistMenu(button, playlist);
+    await new Promise(setImmediate);
+    expect(getBPMReviewSources).toHaveBeenCalledWith([playlist]);
+    expect(menu.insertAdjacentHTML).toHaveBeenCalledTimes(eligible ? 1 : 0);
+    if (eligible) expect(menu.insertAdjacentHTML.mock.calls[0][1]).toContain('data-action="review-bpm"');
+  });
+
+  it('reports eligibility errors and does not add review to a menu closed during loading', async () => {
+    let resolveSources;
+    const getBPMReviewSources = jest.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSources = resolve; }))
+      .mockRejectedValueOnce(new Error('Unavailable'));
+    const menus = [];
+    const actions = {
+      querySelector: () => menus.find((menu) => menu.isConnected) || null,
+      appendChild: (menu) => { menu.isConnected = true; },
+    };
+    const showError = jest.fn();
+    const context = load('playlist-ui-handlers.js', {
+      State: {setPlaylistMenuTarget: jest.fn(), isPlaylistOwnedByCurrentUser: () => true},
+      getBPMReviewSources, showError, window: {}, console: {error: jest.fn()}, setTimeout: jest.fn(),
+      document: {
+        createElement: () => {
+          const menu = {
+            isConnected: false, addEventListener: jest.fn(), insertAdjacentHTML: jest.fn(),
+            remove() { this.isConnected = false; },
+          };
+          menus.push(menu);
+          return menu;
+        },
+        querySelectorAll: () => [], addEventListener: jest.fn(), removeEventListener: jest.fn(),
+      },
+    });
+    const button = {closest: () => actions};
+    context.showPlaylistMenu(button, {id: 'playlist'});
+    context.showPlaylistMenu(button, {id: 'playlist'});
+    resolveSources([{bpmManaged: false}]);
+    await new Promise(setImmediate);
+    expect(menus[0].insertAdjacentHTML).not.toHaveBeenCalled();
+
+    context.showPlaylistMenu(button, {id: 'playlist'});
+    await new Promise(setImmediate);
+    expect(menus[1].insertAdjacentHTML).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledWith('Could not check BPM review availability: Unavailable');
+  });
+
+  it('groups set playlists and persists set and within-set ordering', async () => {
+    const makeNode = (tag) => {
+      const node = {
+        tag, children: [], dataset: {}, className: '', isConnected: true,
+        classList: {add: jest.fn(), toggle: jest.fn()},
+        addEventListener: jest.fn(), setAttribute: jest.fn(),
+        appendChild(child) { this.children.push(child); },
+        append(...children) { this.children.push(...children); },
+        querySelector: () => ({classList: {add: jest.fn()}, addEventListener: jest.fn()}),
+        querySelectorAll(selector) {
+          const descendants = this.children.flatMap((child) =>
+            [child, ...child.querySelectorAll('*')]);
+          if (selector === '*') return descendants;
+          if (selector === '.playlist-set-list') return descendants.filter((child) => child.className === 'playlist-set-list');
+          if (selector === 'li[data-playlist-id]') {
+            return descendants.filter((child) => child.tag === 'li' && child.dataset.playlistId);
+          }
+          return [];
+        },
+      };
+      Object.defineProperty(node, 'innerHTML', {set() { this.children = []; }});
+      return node;
+    };
+    const list = makeNode('ul');
+    const search = {value: ''};
+    const set = {id: 'set-a', name: 'Set A'};
+    let playlists = [
+      {id: 'loose-1', name: 'loose-1', items: {total: 0}},
+      {id: 'a-1', name: 'a-1', items: {total: 0}, bpmSets: [set]},
+      {id: 'loose-2', name: 'loose-2', items: {total: 0}},
+      {id: 'a-2', name: 'a-2', items: {total: 0}, bpmSets: [set]},
+    ];
+    const state = {
+      getCurrentPlaylist: () => null,
+      getAllPlaylists: () => playlists,
+      setAllPlaylists: (value) => { playlists = value; },
+      getCurrentUserId: () => 'owner',
+      setCurrentUserId: jest.fn(),
+    };
+    const sortables = [];
+    const saved = jest.fn(async () => {});
+    const mobile = jest.fn();
+    const showError = jest.fn();
+    const context = load('playlist-display.js', {
+      State: state, populateMobilePlaylistList: mobile, formatTotalDuration: jest.fn(),
+      showError, showLoading: jest.fn(), showConnectPrompt: jest.fn(),
+      getBPMReviewSources: async () => { throw new Error('Registry unavailable'); },
+      loadPlaylistOrderFromFirestore: async () => null, savePlaylistOrderToFirestore: saved,
+      spotifyAPI: {
+        getCurrentUser: async () => ({id: 'owner'}),
+        getAllUserPlaylists: async () => [{id: 'plain', name: 'Plain', items: {total: 0}}],
+        getPlaylistTracks: async () => ({items: []}), getAllPlaylistTracks: async () => [],
+      },
+      cachePlaylistTracks: jest.fn(),
+      Sortable: function(el, options) { this.el = el; this.options = options; this.destroy = jest.fn(); sortables.push(this); },
+      document: {
+        getElementById: (id) => id === 'playlists-list' ? list : search,
+        createElement: makeNode, body: {style: {}},
+      },
+      window: {}, console: {log: jest.fn(), error: jest.fn()}, localStorage: {getItem: () => null},
+      setTimeout: jest.fn(), clearTimeout: jest.fn(),
+    });
+    context.displayPlaylists(playlists);
+    expect(list.children.map((child) => child.dataset.playlistId || child.className))
+      .toEqual(['loose-1', 'playlist-set', 'loose-2']);
+    expect(mobile.mock.calls[0][0].map((group) => group.playlists.map((playlist) => playlist.id)))
+      .toEqual([['loose-1'], ['a-1', 'a-2'], ['loose-2']]);
+
+    list.children.unshift(list.children.splice(1, 1)[0]);
+    await sortables[0].options.onEnd({oldIndex: 1, newIndex: 0});
+    expect(saved).toHaveBeenLastCalledWith('owner', ['a-1', 'a-2', 'loose-1', 'loose-2']);
+    const setList = list.querySelectorAll('.playlist-set-list')[0];
+    setList.children.reverse();
+    await sortables[sortables.length - 1].options.onEnd({oldIndex: 1, newIndex: 0});
+    expect(saved).toHaveBeenLastCalledWith('owner', ['a-2', 'a-1', 'loose-1', 'loose-2']);
+    expect(playlists.map((playlist) => playlist.id)).toEqual(['a-2', 'a-1', 'loose-1', 'loose-2']);
+
+    search.value = 'a-1';
+    context.displayPlaylists(playlists.filter((playlist) => playlist.id === 'a-1'));
+    expect(list.children.filter((child) => !child.hidden)).toHaveLength(1);
+    expect(list.children[0].children[0].open).toBe(true);
+    expect(list.querySelectorAll('li[data-playlist-id]').filter((child) => !child.hidden)
+      .map((child) => child.dataset.playlistId)).toEqual(['a-1']);
+    expect(sortables[sortables.length - 2].options.disabled).not.toBe(true);
+
+    search.value = 'a-';
+    context.displayPlaylists(playlists.filter((playlist) => playlist.name.includes('a-')));
+    list.querySelectorAll('.playlist-set-list')[0].children.reverse();
+    await sortables[sortables.length - 1].options.onEnd({oldIndex: 1, newIndex: 0});
+    expect(saved).toHaveBeenLastCalledWith('owner', ['a-1', 'a-2', 'loose-1', 'loose-2']);
+    expect(list.querySelectorAll('li[data-playlist-id]')).toHaveLength(4);
+    expect(list.querySelectorAll('li[data-playlist-id]').filter((child) => !child.hidden))
+      .toHaveLength(2);
+
+    search.value = '';
+    await context.loadPlaylists();
+    expect(list.children.map((child) => child.className || child.dataset.playlistId))
+      .toEqual(['playlist-set-warning', 'plain']);
+    expect(sortables[sortables.length - 1].options.disabled).toBe(true);
+    expect(mobile.mock.calls.at(-1)[2]).toBe('Registry unavailable');
+    expect(showError).toHaveBeenCalledWith(expect.stringContaining('Reordering is disabled'));
+  });
 });

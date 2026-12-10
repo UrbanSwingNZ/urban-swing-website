@@ -117,7 +117,7 @@ export function initBPMReviewTool() {
     await playback.stop(uri);
   }
 
-  async function open() {
+  async function open(playlistId) {
     if (modal.isOpen) return;
     clearError();
     entries = [];
@@ -135,7 +135,7 @@ export function initBPMReviewTool() {
         checkbox.value = playlist.id;
         checkbox.dataset.playlistName = playlist.name;
         checkbox.dataset.managed = String(playlist.bpmManaged);
-        checkbox.checked = !playlist.bpmManaged && playlist.id === State.getCurrentPlaylistId();
+        checkbox.checked = !playlist.bpmManaged && playlist.id === (playlistId ?? State.getCurrentPlaylistId());
         checkbox.disabled = playlist.bpmManaged;
         label.append(checkbox, element('span', '', playlist.name));
         if (playlist.bpmManaged) {
@@ -144,8 +144,15 @@ export function initBPMReviewTool() {
         sources.append(label);
       });
       sourcesLoaded = true;
-      progress.textContent = playlists.length ?
-        'Select one or more source playlists, then scan.' : 'No playlists are available. Refresh your Spotify playlists first.';
+      const requestedPlaylist = playlistId && playlists.find(playlist => playlist.id === playlistId);
+      if (playlistId && !requestedPlaylist) {
+        progress.textContent = 'The requested playlist is unavailable. Refresh your Spotify playlists and try again.';
+      } else if (requestedPlaylist?.bpmManaged) {
+        progress.textContent = 'This playlist is excluded because it is a tool-managed BPM-range playlist.';
+      } else {
+        progress.textContent = playlists.length ?
+          'Select one or more source playlists, then scan.' : 'No playlists are available. Refresh your Spotify playlists first.';
+      }
     } catch (error) {
       reportError('Could not load review sources', error);
       progress.textContent = 'Sources could not be verified. Close and reopen the tool to retry.';
@@ -246,6 +253,7 @@ export function initBPMReviewTool() {
   sources.addEventListener('change', invalidateResults);
   threshold.addEventListener('input', invalidateResults);
   scanButton.addEventListener('click', scan);
-  document.getElementById('review-bpm-btn').addEventListener('click', open);
+  document.getElementById('review-bpm-btn').addEventListener('click', () => open());
+  document.addEventListener('review-playlist-bpm', event => open(event.detail.playlistId));
   return { open, scan, close: () => modal.hide() };
 }

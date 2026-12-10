@@ -328,10 +328,12 @@ describe('Protected BPM data', () => {
   });
 
   it('excludes tool-managed playlists and rechecks exclusion before scanning', async () => {
-    documents.set('bpmPlaylistSets/set-a', {ranges: [{playlistId: 'managed'}]});
+    documents.set('bpmPlaylistSets/set-a', {name: 'Swing', ranges: [{playlistId: 'managed'}]});
     const playlists = [{id: 'source', name: 'Source'}, {id: 'managed', name: 'Managed'}];
     const sources = await context.getBPMReviewSources(playlists);
     expect(sources.map(source => source.bpmManaged)).toEqual([false, true]);
+    expect(sources[0].bpmSets).toEqual([]);
+    expect(sources[1].bpmSets).toEqual([{id: 'set-a', name: 'Swing'}]);
 
     await expect(context.scanPlaylistBPMs([playlists[1]]))
       .rejects.toThrow('cannot be used as review sources');

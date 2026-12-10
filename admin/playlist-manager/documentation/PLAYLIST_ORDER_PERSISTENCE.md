@@ -81,6 +81,11 @@ The feature works automatically:
 3. When user logs in from another device, order is restored from Firestore
 4. Order persists across browser sessions, logouts, and different devices
 
+Playlists belonging to a BPM set appear under a separate expandable set heading on desktop and mobile.
+On desktop, drag a set heading among standalone playlists or reorder playlists within that set.
+These groupings and order changes affect the Playlist Manager display only; they do not create
+Spotify folders or change set membership.
+
 ## Testing
 
 To test the feature:
