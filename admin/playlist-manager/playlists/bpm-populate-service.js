@@ -94,6 +94,11 @@ function signature(preview) {
       existing: dest.existing.map(entry => [entry.id, entry.effectiveBpm, entry.observations])
     })),
     skipped: preview.skipped.map(entry => [entry.id, entry.status])
+  }, (key, value) => {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return Object.fromEntries(Object.keys(value).sort().map(field => [field, value[field]]));
+    }
+    return value;
   });
 }
 

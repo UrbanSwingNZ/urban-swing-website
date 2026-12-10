@@ -179,6 +179,35 @@ describe('BPM playlist creation and population', () => {
     expect(api.addTracksToPlaylist).not.toHaveBeenCalled();
   });
 
+  it('accepts unchanged Firestore set data returned in a different field order', async () => {
+    const id = await completeSet();
+    const preview = await context.prepareBPMPlaylistPopulation(id, [{id: 'source', name: 'Source'}], 140);
+    const reorder = (value) => {
+      if (Array.isArray(value)) return value.map(reorder);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value).reverse().map(([key, item]) => [key, reorder(item)]));
+      }
+      return value;
+    };
+    const key = `bpmPlaylistSets/${id}`;
+    documents.set(key, reorder(documents.get(key)));
+    await expect(context.populateBPMPlaylists(preview)).resolves.toEqual({added: 3, skipped: 2});
+    expect(api.addTracksToPlaylist).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['set configuration', 'destination membership'])('still rejects changed %s', async (change) => {
+    const id = await completeSet();
+    const preview = await context.prepareBPMPlaylistPopulation(id, [{id: 'source', name: 'Source'}], 140);
+    if (change === 'set configuration') {
+      documents.get(`bpmPlaylistSets/${id}`).ranges[0].name = 'Renamed';
+    } else {
+      playlistTracks.get('p-1').push({track: {id: 'slow'}});
+    }
+    await expect(context.populateBPMPlaylists(preview)).rejects.toThrow('Preview again');
+    expect(api.addTracksToPlaylist).not.toHaveBeenCalled();
+    expect(documents.get(`bpmPlaylistSets/${id}`).operationId).toBeNull();
+  });
+
   it('reconciles an uncertain add by re-reading membership on the next preview', async () => {
     const id = await completeSet();
     api.addTracksToPlaylist.mockImplementationOnce(async (playlistId, uris) => {

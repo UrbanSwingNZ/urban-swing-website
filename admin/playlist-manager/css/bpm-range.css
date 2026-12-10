@@ -94,6 +94,24 @@
   margin-right: auto !important;
 }
 
+#bpm-populate-modal .bpm-populate-activity:not([hidden]) {
+  order: -2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-basis: 100%;
+  padding: var(--space-sm);
+  border: 1px solid var(--purple-primary);
+  border-radius: var(--radius-sm);
+  color: var(--purple-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#bpm-populate-modal .modal-footer {
+  flex-wrap: wrap;
+}
+
 .bpm-populate-destination-preview summary {
   display: flex;
   align-items: center;

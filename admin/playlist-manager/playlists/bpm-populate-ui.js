@@ -17,6 +17,11 @@ export function initBPMPopulation() {
   let preview = null;
   let sets = [];
   let sourceLabels = [];
+  const completion = new BaseModal({
+    id: 'bpm-populate-complete-modal', title: 'BPM playlists updated', size: 'small',
+    content: '<p></p>',
+    buttons: [{ text: 'Done', class: 'btn-primary', onClick: instance => instance.hide() }]
+  });
   const modal = new BaseModal({
     id: 'bpm-populate-modal', title: 'Add tracks to BPM playlists', size: 'large',
     content: `<p>Choose source playlists and a completed set. Completed tracks are skipped. Review high BPMs or conflicts in Review BPMs, then preview again.</p>
@@ -49,6 +54,22 @@ export function initBPMPopulation() {
   const error = root.querySelector('[data-populate-error]');
   const results = root.querySelector('[data-populate-preview]');
   const footer = root.querySelector('.modal-footer');
+  const activity = node('div');
+  activity.className = 'bpm-populate-activity';
+  activity.setAttribute('role', 'status');
+  activity.setAttribute('aria-live', 'polite');
+  activity.hidden = true;
+  const spinner = node('i');
+  spinner.className = 'fas fa-spinner fa-spin';
+  spinner.setAttribute('aria-hidden', 'true');
+  const activityMessage = node('span');
+  activity.append(spinner, activityMessage);
+  footer.prepend(activity);
+
+  function updateActivity(message) {
+    progress.textContent = message;
+    activityMessage.textContent = message;
+  }
 
   function invalidate() {
     preview = null;
@@ -148,15 +169,27 @@ export function initBPMPopulation() {
     });
   }
 
-  footer.addEventListener('click', event => {
+  footer.addEventListener('click', async event => {
     if (!event.target.closest('[data-populate-confirm]') || !preview || busy) return;
-    return run(async () => {
-      progress.textContent = 'Rechecking sources, reviews and destinations...';
-      const result = await populateBPMPlaylists(preview, message => { progress.textContent = message; });
-      invalidate();
-      progress.textContent = `Added ${result.added} tracks. ${result.skipped} tracks were skipped or need review. Refreshing playlists.`;
-      await loadPlaylists();
-    });
+    let completed = null;
+    activity.hidden = false;
+    try {
+      await run(async () => {
+        updateActivity('Rechecking sources, reviews and destinations...');
+        const result = await populateBPMPlaylists(preview, updateActivity);
+        invalidate();
+        updateActivity(`Added ${result.added} tracks. ${result.skipped} tracks were skipped or need review. Refreshing playlists.`);
+        await loadPlaylists();
+        completed = result;
+      });
+    } finally {
+      activity.hidden = true;
+    }
+    if (completed) {
+      completion.setContent(`<p>Added ${completed.added} tracks. ${completed.skipped} tracks were skipped or need review.</p>`);
+      modal.hide();
+      completion.show();
+    }
   });
   root.addEventListener('input', event => {
     if (event.target.matches('[data-populate-set], [data-populate-threshold], [data-populate-sources] input')) invalidate();

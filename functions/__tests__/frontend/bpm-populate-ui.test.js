@@ -15,6 +15,7 @@ it('shows destination playlists and excludes them from sources as the selected s
       this.children.push(...children);
       if (this.tag === 'select' && !this.value && this.children.length) this.value = this.children[0].value;
     }
+    prepend(...children) { this.children.unshift(...children); }
     replaceChildren(...children) {
       this.children = [];
       if (this.tag === 'select') this.value = '';
@@ -101,7 +102,7 @@ it('shows destination playlists and excludes them from sources as the selected s
   expect(list.children).toHaveLength(0);
 });
 
-it('keeps confirmation in the footer only for a valid current preview', async () => {
+it.each([false, true])('shows progress and reports completion only on success (failure: %s)', async (fails) => {
     class Node {
       constructor(tag) {
         this.tag = tag;
@@ -114,6 +115,7 @@ it('keeps confirmation in the footer only for a valid current preview', async ()
         children.forEach((child) => { child.parent = this; this.children.push(child); });
         if (this.tag === 'select' && !this.value && this.children.length) this.value = this.children[0].value;
       }
+      prepend(...children) { this.children.unshift(...children); }
       replaceChildren(...children) {
         this.children.forEach((child) => { child.parent = null; });
         this.children = [];
@@ -156,9 +158,11 @@ it('keeps confirmation in the footer only for a valid current preview', async ()
       addEventListener: jest.fn(),
     };
     let modal;
+    let completion;
     let open;
     let finish;
-    const addTracks = jest.fn(() => new Promise((resolve) => { finish = resolve; }));
+    let fail;
+    const addTracks = jest.fn(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
     const preview = {
       sourceTrackCount: 1, completedCount: 0, newCount: 1, unfinishedCount: 0,
       set: {}, destinations: [{
@@ -169,8 +173,15 @@ it('keeps confirmation in the footer only for a valid current preview', async ()
     };
     const context = vm.createContext({
       BaseModal: class {
-        constructor(options) { this.element = root; this.options = options; modal = this; }
+        constructor(options) {
+          this.element = root;
+          this.options = options;
+          if (options.id === 'bpm-populate-complete-modal') completion = this;
+          else modal = this;
+        }
         show() { this.isOpen = true; }
+        hide() { this.isOpen = false; }
+        setContent(content) { this.content = content; }
       },
       document: {
         createElement: (tag) => new Node(tag),
@@ -183,7 +194,7 @@ it('keeps confirmation in the footer only for a valid current preview', async ()
       populateBPMPlaylists: addTracks,
       loadPlaylists: async () => {},
       matchingBPMDestinations: () => ['destination'],
-      console,
+      console: {error: jest.fn()},
     });
 
     for (const file of ['bpm-populate-renderer.js', 'bpm-populate-ui.js']) {
@@ -214,11 +225,26 @@ it('keeps confirmation in the footer only for a valid current preview', async ()
     const click = {target: {closest: () => confirm}};
     const operation = footer.listeners.click(click);
     expect(confirm.disabled).toBe(true);
+    const activity = footer.children.find((child) => child.className === 'bpm-populate-activity');
+    expect(activity.hidden).toBe(false);
+    expect(activity.children[1].textContent).toBe('Rechecking sources, reviews and destinations...');
+    expect(completion.isOpen).toBeUndefined();
     await footer.listeners.click(click);
     expect(addTracks).toHaveBeenCalledTimes(1);
-    finish({added: 1, skipped: 0});
+    if (fails) fail(new Error('Spotify request failed'));
+    else finish({added: 1, skipped: 0});
     await operation;
     expect(footer.querySelector('[data-populate-confirm]')).toBeUndefined();
+    expect(activity.hidden).toBe(true);
+    if (fails) {
+      expect(completion.isOpen).toBeUndefined();
+      expect(modal.isOpen).toBe(true);
+      expect(controls['[data-populate-error]'].textContent).toContain('Spotify request failed');
+    } else {
+      expect(completion.isOpen).toBe(true);
+      expect(completion.content).toContain('Added 1 tracks. 0 tracks were skipped or need review.');
+      expect(modal.isOpen).toBe(false);
+    }
 });
 
 it('preserves migration confirmation and omits confirmation when nothing is processable', () => {
