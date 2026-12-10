@@ -15,12 +15,19 @@ function node(tag, text) {
 export function initBPMPopulation() {
   let busy = false;
   let preview = null;
+  let sets = [];
+  let sourceLabels = [];
   const modal = new BaseModal({
     id: 'bpm-populate-modal', title: 'Add tracks to BPM playlists', size: 'large',
-    content: `<p>Choose source playlists and a completed set. Completed tracks are skipped; new and unfinished tracks are recorded for later retry. Review high BPMs or conflicts in Review BPMs, then preview again.</p>
-      <label>Destination set <select data-populate-set></select></label>
-      <label>Review unreviewed BPMs at or above <input type="number" min="1" step="1" value="140" data-populate-threshold></label>
-      <fieldset><legend>Source playlists</legend><p>Tool-managed BPM playlists are excluded.</p><div data-populate-sources></div></fieldset>
+    content: `<p>Choose source playlists and a completed set. Completed tracks are skipped. Review high BPMs or conflicts in Review BPMs, then preview again.</p>
+      <div class="bpm-populate-fields">
+        <label class="bpm-populate-destination">Destination set <select data-populate-set></select></label>
+        <label class="bpm-populate-threshold">Review unreviewed BPMs at or above <input type="number" min="1" step="1" value="140" data-populate-threshold></label>
+      </div>
+      <div class="bpm-populate-set-playlists" data-populate-set-playlists role="status" aria-live="polite" hidden>
+        <strong>Set playlists:</strong><ul></ul>
+      </div>
+      <fieldset><legend>Source playlists</legend><p>Selected destination playlists are hidden. Other tool-managed BPM playlists cannot be used as sources.</p><div class="bpm-review-sources" data-populate-sources></div></fieldset>
       <p data-populate-progress role="status" aria-live="polite"></p>
       <p data-populate-error role="alert" hidden></p>
       <div data-populate-preview></div>`,
@@ -34,15 +41,29 @@ export function initBPMPopulation() {
   root.classList.add('bpm-range-modal');
   root.setAttribute('aria-label', 'Add tracks to BPM playlists');
   const setSelect = root.querySelector('[data-populate-set]');
+  const setPlaylists = root.querySelector('[data-populate-set-playlists]');
+  const setPlaylistList = setPlaylists.querySelector('ul');
   const threshold = root.querySelector('[data-populate-threshold]');
   const sources = root.querySelector('[data-populate-sources]');
   const progress = root.querySelector('[data-populate-progress]');
   const error = root.querySelector('[data-populate-error]');
   const results = root.querySelector('[data-populate-preview]');
+  const footer = root.querySelector('.modal-footer');
 
   function invalidate() {
     preview = null;
     results.replaceChildren();
+    footer.querySelector('[data-populate-confirm]')?.remove();
+  }
+
+  function renderSetPlaylists() {
+    const set = sets.find(item => item.id === setSelect.value);
+    setPlaylistList.replaceChildren();
+    setPlaylists.hidden = !set;
+    if (set) set.ranges.forEach(range => setPlaylistList.append(node('li', range.name)));
+    const destinationIds = new Set(set ? set.ranges.map(range => range.playlistId) : []);
+    sources.replaceChildren(...sourceLabels.filter(source => !destinationIds.has(source.id))
+      .map(source => source.label));
   }
 
   async function run(work) {
@@ -70,20 +91,24 @@ export function initBPMPopulation() {
   async function open() {
     if (modal.isOpen) return;
     invalidate();
+    sets = [];
+    sourceLabels = [];
     setSelect.replaceChildren();
+    renderSetPlaylists();
     sources.replaceChildren();
     modal.show();
     await run(async () => {
       progress.textContent = 'Loading sets and source playlists...';
-      const [sets, playlists] = await Promise.all([
+      const [loadedSets, playlists] = await Promise.all([
         listBPMPlaylistSets(), getBPMReviewSources(State.getAllPlaylists())
       ]);
-      sets.filter(set => set.status === 'complete').forEach(set => {
+      sets = loadedSets.filter(set => set.status === 'complete');
+      sets.forEach(set => {
         const option = node('option', set.name);
         option.value = set.id;
         setSelect.append(option);
       });
-      playlists.forEach(playlist => {
+      sourceLabels = playlists.map(playlist => {
         const label = node('label');
         label.className = 'bpm-review-source';
         const checkbox = node('input');
@@ -95,9 +120,10 @@ export function initBPMPopulation() {
         checkbox.checked = !playlist.bpmManaged && playlist.id === State.getCurrentPlaylistId();
         label.append(checkbox, node('span', playlist.name));
         if (playlist.bpmManaged) label.append(node('small', 'Excluded: managed BPM playlist'));
-        sources.append(label);
+        return { id: playlist.id, label };
       });
-      progress.textContent = sets.some(set => set.status === 'complete') ?
+      renderSetPlaylists();
+      progress.textContent = sets.length ?
         'Select sources and preview the additions.' : 'No completed BPM playlist sets are available.';
     });
   }
@@ -112,7 +138,9 @@ export function initBPMPopulation() {
       preview = await prepareBPMPlaylistPopulation(setSelect.value, selected, threshold.value, state => {
         progress.textContent = `Scanned ${state.completed} of ${state.total} sources: ${state.name}`;
       });
-      renderBPMPopulationPreview(results, preview);
+      renderBPMPopulationPreview(results, preview, 'Confirm and add tracks', footer);
+      const confirm = footer.querySelector('[data-populate-confirm]');
+      if (confirm) confirm.disabled = true;
       progress.textContent = preview.destinations.length ?
         'Review the proposed additions and skipped tracks before confirming.' :
         preview.skipped.length ? 'No tracks are ready to add. Resolve the skipped tracks and preview again.' :
@@ -120,9 +148,9 @@ export function initBPMPopulation() {
     });
   }
 
-  results.addEventListener('click', event => {
+  footer.addEventListener('click', event => {
     if (!event.target.closest('[data-populate-confirm]') || !preview || busy) return;
-    run(async () => {
+    return run(async () => {
       progress.textContent = 'Rechecking sources, reviews and destinations...';
       const result = await populateBPMPlaylists(preview, message => { progress.textContent = message; });
       invalidate();
@@ -132,6 +160,10 @@ export function initBPMPopulation() {
   });
   root.addEventListener('input', event => {
     if (event.target.matches('[data-populate-set], [data-populate-threshold], [data-populate-sources] input')) invalidate();
+  });
+  setSelect.addEventListener('change', () => {
+    invalidate();
+    renderSetPlaylists();
   });
   document.getElementById('populate-bpm-sets-btn').addEventListener('click', open);
 }

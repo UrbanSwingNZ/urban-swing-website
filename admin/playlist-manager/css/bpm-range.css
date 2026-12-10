@@ -32,6 +32,125 @@
   max-width: 900px;
 }
 
+.bpm-populate-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.bpm-populate-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bpm-populate-destination {
+  flex: 1 1 200px;
+}
+
+.bpm-populate-threshold {
+  flex: 0 1 auto;
+  width: max-content;
+}
+
+.bpm-populate-fields input,
+.bpm-populate-fields select {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.bpm-populate-set-playlists:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  margin: var(--space-sm) 0;
+}
+
+.bpm-populate-set-playlists ul {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bpm-populate-set-playlists li {
+  overflow-wrap: anywhere;
+}
+
+.bpm-populate-set-playlists li + li::before {
+  content: '\2022';
+  font-weight: 900;
+  margin-right: var(--space-sm);
+}
+
+#bpm-populate-modal .modal-footer [data-populate-confirm] {
+  order: -1;
+  margin-right: auto !important;
+}
+
+.bpm-populate-destination-preview summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  cursor: pointer;
+  list-style: none;
+}
+
+.bpm-populate-destination-preview summary::-webkit-details-marker {
+  display: none;
+}
+
+.bpm-populate-destination-preview summary::before {
+  content: '\25B6';
+  font-size: 0.75em;
+}
+
+.bpm-populate-destination-preview[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.bpm-populate-destination-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bpm-populate-add-count {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.bpm-populate-destination-preview > .bpm-populate-track-list {
+  margin-top: var(--space-sm);
+}
+
+.bpm-range-modal .bpm-populate-track-count {
+  margin: var(--space-sm) 0 var(--space-xs);
+  font-weight: 600;
+}
+
+.bpm-populate-track-list {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-sm);
+  padding: 0;
+  list-style: none;
+}
+
+.bpm-populate-track-list li {
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--gray-450);
+  border-radius: var(--radius-sm);
+  background: var(--hover-light);
+  overflow-wrap: anywhere;
+}
+
 #bpm-range-modal .bpm-range-gap-summary {
   flex: 1 1 0;
   min-width: 0;

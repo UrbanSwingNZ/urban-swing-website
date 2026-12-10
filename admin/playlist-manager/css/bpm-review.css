@@ -9,14 +9,15 @@
 }
 
 .bpm-review-sources {
-  max-height: 180px;
-  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .bpm-review-source {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  min-width: 0;
   gap: var(--space-xs);
   padding: var(--space-xs);
 }
@@ -25,8 +26,16 @@
   width: auto;
 }
 
+.bpm-review-source span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .bpm-review-source small {
+  flex-basis: 100%;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .bpm-review-scan-controls,
