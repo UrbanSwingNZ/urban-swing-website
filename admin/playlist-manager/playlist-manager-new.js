@@ -16,6 +16,7 @@ import { initBPMMigration } from './playlists/bpm-migration-ui.js';
 import { initBPMAudit } from './playlists/bpm-audit-ui.js';
 import { initBPMTools } from './playlists/bpm-tools-ui.js';
 import { initPlaylistSidebarSearch } from './playlists/playlist-sidebar-search.js';
+import { initBPMSort } from './tracks/bpm-sort-ui.js';
 
 // ========================================
 // INITIALIZATION
@@ -97,6 +98,7 @@ function setupEventListeners() {
   initBPMPopulation();
   initBPMMigration();
   initBPMAudit();
+  initBPMSort();
 
   // Connect Spotify buttons
   document.getElementById('connect-spotify-prompt-btn')?.addEventListener('click', Auth.handleSpotifyConnect);

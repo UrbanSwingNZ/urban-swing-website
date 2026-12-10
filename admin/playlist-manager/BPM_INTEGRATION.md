@@ -5,6 +5,12 @@ Playlist Manager combines scraped BPM data from `songData` with protected, track
 
 On a wider screen, choose **BPM playlist tools** in the playlist sidebar to open the tool menu. The launcher is hidden on mobile screens (768px wide or less).
 
+## Sorting a playlist by BPM
+
+Choose **Sort BPM** at the left of the track toolbar (also available on mobile), choose slowest-to-fastest or fastest-to-slowest, then confirm **Sort and save to Spotify**. This sorts the entire selected playlist, not just search results. Protected BPM corrections are used. Unknown BPMs stay at the end in either direction, and equal BPMs retain their relative order.
+
+Sorting requires a playlist you own. It uses Spotify's positional reorder API rather than deleting and re-adding tracks, preserving duplicate entries and unavailable/local items. Playlist versions are checked during reordering and the final order is verified. If an operation fails, Spotify may retain a partially sorted order; reload before retrying.
+
 ## Configuring BPM ranges
 
 Choose **Configure BPM ranges** to draft an optional set name, inclusive end thresholds and any number of intermediate ranges. Without a set name, suggested playlist names use only their BPM ranges (for example, `86-95bpm`) and the saved set is identified by an automatically assigned ID. Enter both thresholds and a whole-number width to use **Preview playlist names**, which generates intermediate ranges; the width does not constrain later edits. Changes to a range's end shift later ranges while preserving their widths, relative gaps or overlaps, and manually edited names. The highest threshold does not move automatically. Adding or removing a range is explicit; regenerating asks before replacing existing ranges and names.

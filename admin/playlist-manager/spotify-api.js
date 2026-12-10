@@ -342,14 +342,15 @@ class SpotifyAPI {
   // Playlist Modification
   // ========================================
 
-  async reorderPlaylistTracks(playlistId, rangeStart, insertBefore, rangeLength = 1) {
+  async reorderPlaylistTracks(playlistId, rangeStart, insertBefore, rangeLength = 1, snapshotId = null) {
     // Migrated from /tracks to /items (March 2026 API change)
     return await this.makeRequest(`/playlists/${playlistId}/items`, {
       method: 'PUT',
       body: JSON.stringify({
         range_start: rangeStart,
         insert_before: insertBefore,
-        range_length: rangeLength
+        range_length: rangeLength,
+        ...(snapshotId ? { snapshot_id: snapshotId } : {})
       })
     });
   }
