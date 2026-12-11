@@ -28,7 +28,7 @@ function element() {
 }
 
 describe('Playlist sidebar controls', () => {
-  it('excludes set playlists from duplicate highlighting and tooltips', async () => {
+  it.each(['owner', 'other'])('highlights tracks only against owned non-set playlists when source owner is %s', async (sourceOwner) => {
     const sources = load('../tracks/bpm-review-scan.js', {
       db: {collection: () => ({get: async () => ({
         forEach: (callback) => callback({
@@ -37,7 +37,7 @@ describe('Playlist sidebar controls', () => {
       })})},
     });
     const playlists = await sources.getBPMReviewSources([
-      {id: 'source', name: 'Source', owner: {id: 'other'}},
+      {id: 'source', name: 'Source', owner: {id: sourceOwner}},
       {id: 'managed', name: 'Range', owner: {id: 'owner'}},
       {id: 'ordinary', name: 'Ordinary', owner: {id: 'owner'}},
       {id: 'other', name: 'Other', owner: {id: 'other'}},
@@ -54,7 +54,8 @@ describe('Playlist sidebar controls', () => {
         getCurrentUserId: () => 'owner',
       },
       window: {_playlistTracksCache: {
-        managed: ['only-managed', 'both'], ordinary: ['both'], other: ['only-managed'],
+        source: ['self-only'], managed: ['only-managed', 'both'],
+        ordinary: ['both'], other: ['only-managed', 'other-only', 'both'],
       }},
       document: {querySelectorAll: () => [row]},
     });
@@ -62,10 +63,48 @@ describe('Playlist sidebar controls', () => {
     expect(context.getDuplicateTooltip('only-managed', 'source', 'owner')).toBe('');
     expect(context.isTrackDuplicate('both', 'source', 'owner')).toBe(true);
     expect(context.getDuplicateTooltip('both', 'source', 'owner')).toBe('Also in: Ordinary');
+    expect(context.isTrackDuplicate('self-only', 'source', 'owner')).toBe(false);
+    expect(context.isTrackDuplicate('other-only', 'source', 'owner')).toBe(false);
     context.refreshTrackHighlighting();
     expect(classes.has('track-duplicate')).toBe(false);
     expect(row.title).toBe('');
     row.dataset.trackId = 'both';
+    context.refreshTrackHighlighting();
+    expect(classes.has('track-duplicate')).toBe(true);
+    expect(row.title).toBe('Also in: Ordinary');
+
+    const renderedRows = [];
+    const renderer = load('../tracks/track-renderer.js', {
+      State: context.State,
+      isTrackDuplicate: context.isTrackDuplicate,
+      getDuplicateTooltip: context.getDuplicateTooltip,
+      restorePlaybackState: jest.fn(),
+      spotifyAPI: {formatDuration: () => '3:00'},
+      window: {innerWidth: 1024},
+      document: {
+        getElementById: () => ({appendChild: (trackRow) => renderedRows.push(trackRow)}),
+        createElement: () => {
+          const rowClasses = new Set();
+          return {
+            dataset: {}, title: '', addEventListener: jest.fn(),
+            querySelector: () => ({addEventListener: jest.fn()}),
+            classList: {add: (name) => rowClasses.add(name), contains: (name) => rowClasses.has(name)},
+          };
+        },
+      },
+    });
+    renderer.displayTracks(['both', 'only-managed', 'self-only', 'other-only'].map(id => ({
+      track: {id, uri: `spotify:track:${id}`, name: id, album: {images: []}, artists: []},
+    })));
+    expect(renderedRows.map(trackRow => trackRow.classList.contains('track-duplicate')))
+      .toEqual([true, false, false, false]);
+    expect(renderedRows.map(trackRow => trackRow.title)).toEqual(['Also in: Ordinary', '', '', '']);
+
+    context.removeTrackFromCache('ordinary', 'both');
+    context.refreshTrackHighlighting();
+    expect(classes.has('track-duplicate')).toBe(false);
+    expect(row.title).toBe('');
+    context.addTracksToCache('ordinary', ['both']);
     context.refreshTrackHighlighting();
     expect(classes.has('track-duplicate')).toBe(true);
     expect(row.title).toBe('Also in: Ordinary');

@@ -126,12 +126,6 @@ export function refreshTrackHighlighting() {
   const currentPlaylist = State.getCurrentPlaylist();
   const currentUserId = State.getCurrentUserId();
   const currentPlaylistId = currentPlaylist?.id;
-  const isOwnPlaylist = currentPlaylist?.owner?.id === currentUserId;
-  
-  // Only update highlighting for playlists not owned by the user
-  if (isOwnPlaylist) {
-    return;
-  }
   
   // Get all track rows
   const trackRows = document.querySelectorAll('#tracks-list tr[data-track-id]');
