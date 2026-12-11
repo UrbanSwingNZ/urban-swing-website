@@ -27,7 +27,10 @@ export async function auditBPMPlaylistSet(setId, onProgress = () => {}) {
       }
       if (!track?.id) return;
       present.add(track.id);
-      if (!tracks.has(track.id)) tracks.set(track.id, { id: track.id, name: track.name || track.id });
+      if (!tracks.has(track.id)) tracks.set(track.id, {
+        id: track.id, name: track.name || track.id, uri: track.uri,
+        artists: (track.artists || []).map(artist => artist.name).filter(Boolean).join(', ')
+      });
     });
     destinations.push({ range, present, bpmData, hasUnidentified: items.some(item => !item.track?.id) });
   }
@@ -35,7 +38,7 @@ export async function auditBPMPlaylistSet(setId, onProgress = () => {}) {
     if (!tracks.has(trackId)) tracks.set(trackId, { id: trackId, name: trackId });
   }
   const reviews = await fetchBPMReviews([...tracks.keys()]);
-  const report = { set, untracked: [], missing: [], outOfRange: [], incomplete: [],
+  const report = { set, untracked: [], missing: [], outOfRange: [], incomplete: [], corrections: [],
     missingEvidence: [], conflicts: [], unavailable };
   for (const track of tracks.values()) {
     const record = records.get(track.id);
@@ -56,6 +59,29 @@ export async function auditBPMPlaylistSet(setId, onProgress = () => {}) {
           'Scraped BPM values disagree and have no shared review.' });
     }
     const effective = disagreement ? null : resolveBPM(values[0], review).bpm;
+    const matching = effective === null ? [] : matchingBPMDestinations(set, effective);
+    const wrong = destinations.filter(destination =>
+      destination.present.has(track.id) && !matching.includes(destination.range.playlistId));
+    if (wrong.length && matching.length && !changed && !disagreement &&
+        !unavailable.some(item => item.trackId === track.id) &&
+        track.uri === `spotify:track:${track.id}` &&
+        destinations.filter(destination => matching.includes(destination.range.playlistId)).every(destination => {
+          const value = normalizeBPM(destination.bpmData.get(track.id)?.bpm);
+          return value === null || (review ? !resolveBPM(value, review).hasConflict : value === effective);
+        })) {
+      const evidenceSource = evidence.find(destination =>
+        normalizeBPM(destination.bpmData.get(track.id)?.bpm) !== null);
+      report.corrections.push({
+        trackId: track.id, track: track.name, artists: track.artists, uri: track.uri, bpm: effective,
+        from: wrong.map(destination => ({ id: destination.range.playlistId, name: destination.range.name })),
+        to: destinations.filter(destination => matching.includes(destination.range.playlistId))
+          .map(destination => ({ id: destination.range.playlistId, name: destination.range.name,
+            present: destination.present.has(track.id) })),
+        evidence: evidenceSource ? evidenceSource.bpmData.get(track.id) : null,
+        evidencePlaylistId: evidenceSource?.range.playlistId ?? null,
+        review
+      });
+    }
     if (!values.length) {
       report.missingEvidence.push({ track: track.name, trackId: track.id,
         reason: review ? 'No scraped BPM is available; the protected review supplies the effective BPM.' :

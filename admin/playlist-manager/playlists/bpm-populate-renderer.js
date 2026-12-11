@@ -16,7 +16,7 @@ export function renderBPMPopulationPreview(results, preview, confirmLabel = 'Con
   results.replaceChildren();
   results.append(node('h4', `Preview: ${preview.sourceTrackCount} source entries`));
   results.append(node('p', `Completed tracks skipped: ${preview.completedCount}. New: ${preview.newCount}.`));
-  if (!preview.destinations.length && !preview.skipped.length) {
+  if (!preview.destinations.length && !preview.skipped.length && !preview.corrections?.length) {
     results.append(node('p', 'This set is up to date for the selected sources.'));
   }
   for (const destination of preview.destinations) {

@@ -102,7 +102,163 @@ it('shows destination playlists and excludes them from sources as the selected s
   expect(list.children).toHaveLength(0);
 });
 
-it.each([false, true])('shows progress and reports completion only on success (failure: %s)', async (fails) => {
+it('requires selection and confirmation before moving only selected corrections', () => {
+  class Node {
+    constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; }
+    append(...children) { this.children.push(...children); }
+    addEventListener(event, callback) { this.listeners[event] = callback; }
+    setAttribute() {}
+  }
+  const move = jest.fn();
+  let confirmation;
+  const parent = {
+    isOpen: true,
+    hide() { this.isOpen = false; },
+    show() { this.isOpen = true; },
+  };
+  const context = vm.createContext({
+    document: {createElement: (tag) => new Node(tag)},
+    ConfirmationModal: class {
+      constructor(options) { this.options = options; confirmation = this; }
+      show() { this.isOpen = true; }
+      hide() { this.isOpen = false; this.options.onClose(); }
+      destroy() { this.destroyed = true; }
+    },
+  });
+  const source = fs.readFileSync(path.join(__dirname,
+    '../../../admin/playlist-manager/playlists/bpm-correction-renderer.js'), 'utf8')
+    .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
+  vm.runInContext(source, context);
+  const result = new Node('div');
+  const correction = (trackId) => ({
+    trackId, track: trackId, artists: 'Artist', bpm: 90,
+    from: [{name: 'Wrong'}], to: [{name: 'Correct'}],
+  });
+  const first = correction('a');
+  const second = correction('b');
+  context.renderBPMCorrections(result, [first, second], move, parent);
+  const section = result.children[0];
+  const button = section.children.at(-1);
+  const validation = section.children.at(-2);
+  button.listeners.click();
+  expect(validation.hidden).toBe(false);
+  expect(confirmation).toBeUndefined();
+  const checkbox = section.children[2].children[0];
+  checkbox.checked = true;
+  checkbox.listeners.change();
+  expect(validation.hidden).toBe(true);
+  button.listeners.click();
+  expect(parent.isOpen).toBe(false);
+  expect(confirmation.isOpen).toBe(true);
+  expect(confirmation.options.message).toContain('All copies');
+  confirmation.hide();
+  expect(parent.isOpen).toBe(true);
+  expect(confirmation.destroyed).toBe(true);
+  expect(move).not.toHaveBeenCalled();
+  button.listeners.click();
+  confirmation.options.onConfirm();
+  confirmation.hide();
+  expect(move).toHaveBeenCalledTimes(1);
+  expect(Array.from(move.mock.calls[0][0])).toEqual([first]);
+  expect(parent.isOpen).toBe(true);
+});
+
+it.each([false, true])('shows audit correction progress and completion only on success (failure: %s)', async (fails) => {
+  class Node {
+    constructor() { this.children = []; this.value = ''; this.listeners = {}; }
+    append(...children) {
+      this.children.push(...children);
+      if (!this.value && this.children[0]?.value) this.value = this.children[0].value;
+    }
+    prepend(...children) { this.children.unshift(...children); }
+    replaceChildren(...children) { this.children = children; }
+    setAttribute() {}
+    addEventListener(event, callback) { this.listeners[event] = callback; }
+    querySelectorAll() { return []; }
+  }
+  const controls = Object.fromEntries(
+    ['[data-audit-set]', '[data-audit-progress]', '[data-audit-error]', '[data-audit-results]', '.modal-footer']
+      .map((selector) => [selector, new Node()]));
+  const root = {
+    classList: {add: () => {}}, setAttribute: () => {},
+    querySelector: (selector) => controls[selector], querySelectorAll: () => [],
+  };
+  let open;
+  let options;
+  let choose;
+  let auditModal;
+  let completion;
+  let finish;
+  let fail;
+  const move = jest.fn((set, selected, onProgress) => {
+    onProgress('Moving tracks...');
+    return new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+  });
+  const correction = {trackId: 'a'};
+  const context = vm.createContext({
+    BaseModal: class {
+      constructor(config) {
+        this.options = config;
+        this.element = root;
+        if (config.id === 'bpm-audit-complete-modal') completion = this;
+        else { options = config; auditModal = this; }
+      }
+      show() { this.isOpen = true; }
+      hide() { this.isOpen = false; this.options.onClose?.(); }
+      setContent(content) { this.content = content; }
+    },
+    document: {
+      createElement: () => new Node(),
+      getElementById: () => ({addEventListener: (event, callback) => { open = callback; }}),
+    },
+    listBPMPlaylistSets: async () => [{id: 'set', name: 'Set', status: 'complete'}],
+    auditBPMPlaylistSet: async () => ({
+      untracked: [], missing: [], outOfRange: [], incomplete: [], missingEvidence: [],
+      conflicts: [], unavailable: [], corrections: [correction],
+    }),
+    correctBPMTracks: move,
+    renderBPMCorrections: (results, candidates, callback, parent) => {
+      expect(candidates).toEqual([correction]);
+      expect(parent).toBe(auditModal);
+      choose = callback;
+    },
+    console: {error: jest.fn()},
+  });
+  const source = fs.readFileSync(path.join(__dirname,
+    '../../../admin/playlist-manager/playlists/bpm-audit-ui.js'), 'utf8')
+    .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
+  vm.runInContext(source, context);
+  context.initBPMAudit();
+  await open();
+  await options.buttons[1].onClick();
+  const operation = choose([correction]);
+  expect(move.mock.calls[0][0]).toBe('set');
+  expect(move.mock.calls[0][1]).toEqual([correction]);
+  const activity = controls['.modal-footer'].children[0];
+  expect(activity.hidden).toBe(false);
+  expect(activity.children[1].textContent).toBe('Moving tracks...');
+  expect(options.onBeforeClose()).toBe(false);
+  expect(completion.isOpen).toBeUndefined();
+  if (fails) fail(new Error('Spotify failed'));
+  else finish();
+  await operation;
+  expect(activity.hidden).toBe(true);
+  if (fails) {
+    expect(completion.isOpen).toBeUndefined();
+    expect(auditModal.isOpen).toBe(true);
+    expect(controls['[data-audit-error]'].textContent).toContain('Spotify failed');
+    expect(controls['[data-audit-progress]'].textContent).toContain('partial changes');
+  } else {
+    expect(completion.isOpen).toBe(true);
+    expect(completion.content).toContain('Corrected 1 track(s)');
+    expect(auditModal.isOpen).toBe(false);
+    completion.hide();
+    expect(auditModal.isOpen).toBe(true);
+  }
+});
+
+it.each([[false, false], [true, false], [false, true], [true, true]])(
+  'shows population progress and completion (failure: %s, correction: %s)', async (fails, correction) => {
     class Node {
       constructor(tag) {
         this.tag = tag;
@@ -162,7 +318,10 @@ it.each([false, true])('shows progress and reports completion only on success (f
     let open;
     let finish;
     let fail;
+    let chooseCorrection;
     const addTracks = jest.fn(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
+    const correctTracks = jest.fn(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
+    const renderCorrections = jest.fn((container, candidates, callback) => { chooseCorrection = callback; });
     const preview = {
       sourceTrackCount: 1, completedCount: 0, newCount: 1, unfinishedCount: 0,
       set: {}, destinations: [{
@@ -191,7 +350,10 @@ it.each([false, true])('shows progress and reports completion only on success (f
       listBPMPlaylistSets: async () => [{id: 'set', name: 'Set', status: 'complete', ranges: []}],
       getBPMReviewSources: async () => [{id: 'source', name: 'Source', bpmManaged: false}],
       prepareBPMPlaylistPopulation: async () => preview,
+      prepareBPMCorrections: async () => [],
+      renderBPMCorrections: renderCorrections,
       populateBPMPlaylists: addTracks,
+      correctBPMTracks: correctTracks,
       loadPlaylists: async () => {},
       matchingBPMDestinations: () => ['destination'],
       console: {error: jest.fn()},
@@ -208,6 +370,7 @@ it.each([false, true])('shows progress and reports completion only on success (f
     const footer = controls['.modal-footer'];
     const results = controls['[data-populate-preview]'];
     await modal.options.buttons[1].onClick();
+    expect(renderCorrections).toHaveBeenCalledWith(results, [], expect.any(Function), modal);
     let confirm = footer.querySelector('[data-populate-confirm]');
     expect(confirm).toBeDefined();
     expect(confirm.disabled).toBe(false);
@@ -223,14 +386,15 @@ it.each([false, true])('shows progress and reports completion only on success (f
     await modal.options.buttons[1].onClick();
     confirm = footer.querySelector('[data-populate-confirm]');
     const click = {target: {closest: () => confirm}};
-    const operation = footer.listeners.click(click);
+    const operation = correction ? chooseCorrection([{trackId: 'song'}]) : footer.listeners.click(click);
     expect(confirm.disabled).toBe(true);
     const activity = footer.children.find((child) => child.className === 'bpm-populate-activity');
     expect(activity.hidden).toBe(false);
-    expect(activity.children[1].textContent).toBe('Rechecking sources, reviews and destinations...');
+    expect(activity.children[1].textContent).toBe(correction ?
+      'Preparing to move tracks...' : 'Rechecking sources, reviews and destinations...');
     expect(completion.isOpen).toBeUndefined();
-    await footer.listeners.click(click);
-    expect(addTracks).toHaveBeenCalledTimes(1);
+    if (!correction) await footer.listeners.click(click);
+    expect(correction ? correctTracks : addTracks).toHaveBeenCalledTimes(1);
     if (fails) fail(new Error('Spotify request failed'));
     else finish({added: 1, skipped: 0});
     await operation;
@@ -242,7 +406,8 @@ it.each([false, true])('shows progress and reports completion only on success (f
       expect(controls['[data-populate-error]'].textContent).toContain('Spotify request failed');
     } else {
       expect(completion.isOpen).toBe(true);
-      expect(completion.content).toContain('Added 1 tracks. 0 tracks were skipped or need review.');
+      expect(completion.content).toContain(correction ?
+        'Corrected 1 track(s).' : 'Added 1 tracks. 0 tracks were skipped or need review.');
       expect(modal.isOpen).toBe(false);
     }
 });
