@@ -52,6 +52,13 @@ Right-click (or long-press on mobile) shows:
 
 ## Technical Notes
 
+### Track Highlighting
+
+- Tracks in both owned and followed playlists are highlighted when they also appear in another playlist owned by the connected Spotify account.
+- The current playlist and BPM set playlists are excluded from comparisons.
+- Highlight tooltips list only matching account-owned, non-set playlists.
+- Highlighting refreshes after tracks are added, removed, or moved.
+
 - Ownership determined by comparing `playlist.owner.id` with `currentUserId`
 - Current user ID fetched once during playlist load
 - All menus (desktop/mobile, playlist/track) respect ownership rules

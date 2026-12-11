@@ -28,6 +28,88 @@ function element() {
 }
 
 describe('Playlist sidebar controls', () => {
+  it.each(['owner', 'other'])('highlights tracks only against owned non-set playlists when source owner is %s', async (sourceOwner) => {
+    const sources = load('../tracks/bpm-review-scan.js', {
+      db: {collection: () => ({get: async () => ({
+        forEach: (callback) => callback({
+          id: 'set', data: () => ({name: 'Set', ranges: [{playlistId: 'managed'}]}),
+        }),
+      })})},
+    });
+    const playlists = await sources.getBPMReviewSources([
+      {id: 'source', name: 'Source', owner: {id: sourceOwner}},
+      {id: 'managed', name: 'Range', owner: {id: 'owner'}},
+      {id: 'ordinary', name: 'Ordinary', owner: {id: 'owner'}},
+      {id: 'other', name: 'Other', owner: {id: 'other'}},
+    ]);
+    const classes = new Set(['track-duplicate']);
+    const row = {
+      dataset: {trackId: 'only-managed'}, title: 'old',
+      classList: {add: (name) => classes.add(name), remove: (name) => classes.delete(name)},
+    };
+    const context = load('../tracks/track-duplicates.js', {
+      State: {
+        getAllPlaylists: () => playlists,
+        getCurrentPlaylist: () => playlists[0],
+        getCurrentUserId: () => 'owner',
+      },
+      window: {_playlistTracksCache: {
+        source: ['self-only'], managed: ['only-managed', 'both'],
+        ordinary: ['both'], other: ['only-managed', 'other-only', 'both'],
+      }},
+      document: {querySelectorAll: () => [row]},
+    });
+    expect(context.isTrackDuplicate('only-managed', 'source', 'owner')).toBe(false);
+    expect(context.getDuplicateTooltip('only-managed', 'source', 'owner')).toBe('');
+    expect(context.isTrackDuplicate('both', 'source', 'owner')).toBe(true);
+    expect(context.getDuplicateTooltip('both', 'source', 'owner')).toBe('Also in: Ordinary');
+    expect(context.isTrackDuplicate('self-only', 'source', 'owner')).toBe(false);
+    expect(context.isTrackDuplicate('other-only', 'source', 'owner')).toBe(false);
+    context.refreshTrackHighlighting();
+    expect(classes.has('track-duplicate')).toBe(false);
+    expect(row.title).toBe('');
+    row.dataset.trackId = 'both';
+    context.refreshTrackHighlighting();
+    expect(classes.has('track-duplicate')).toBe(true);
+    expect(row.title).toBe('Also in: Ordinary');
+
+    const renderedRows = [];
+    const renderer = load('../tracks/track-renderer.js', {
+      State: context.State,
+      isTrackDuplicate: context.isTrackDuplicate,
+      getDuplicateTooltip: context.getDuplicateTooltip,
+      restorePlaybackState: jest.fn(),
+      spotifyAPI: {formatDuration: () => '3:00'},
+      window: {innerWidth: 1024},
+      document: {
+        getElementById: () => ({appendChild: (trackRow) => renderedRows.push(trackRow)}),
+        createElement: () => {
+          const rowClasses = new Set();
+          return {
+            dataset: {}, title: '', addEventListener: jest.fn(),
+            querySelector: () => ({addEventListener: jest.fn()}),
+            classList: {add: (name) => rowClasses.add(name), contains: (name) => rowClasses.has(name)},
+          };
+        },
+      },
+    });
+    renderer.displayTracks(['both', 'only-managed', 'self-only', 'other-only'].map(id => ({
+      track: {id, uri: `spotify:track:${id}`, name: id, album: {images: []}, artists: []},
+    })));
+    expect(renderedRows.map(trackRow => trackRow.classList.contains('track-duplicate')))
+      .toEqual([true, false, false, false]);
+    expect(renderedRows.map(trackRow => trackRow.title)).toEqual(['Also in: Ordinary', '', '', '']);
+
+    context.removeTrackFromCache('ordinary', 'both');
+    context.refreshTrackHighlighting();
+    expect(classes.has('track-duplicate')).toBe(false);
+    expect(row.title).toBe('');
+    context.addTracksToCache('ordinary', ['both']);
+    context.refreshTrackHighlighting();
+    expect(classes.has('track-duplicate')).toBe(true);
+    expect(row.title).toBe('Also in: Ordinary');
+  });
+
   it('opens and closes search accessibly while preserving an active filter', () => {
     const button = element();
     const panel = element();
@@ -191,8 +273,9 @@ describe('Playlist sidebar controls', () => {
       {id: 'loose-2', name: 'loose-2', items: {total: 0}},
       {id: 'a-2', name: 'a-2', items: {total: 0}, bpmSets: [set]},
     ];
+    let currentPlaylist = null;
     const state = {
-      getCurrentPlaylist: () => null,
+      getCurrentPlaylist: () => currentPlaylist,
       getAllPlaylists: () => playlists,
       setAllPlaylists: (value) => { playlists = value; },
       getCurrentUserId: () => 'owner',
@@ -202,6 +285,7 @@ describe('Playlist sidebar controls', () => {
     const saved = jest.fn(async () => {});
     const mobile = jest.fn();
     const showError = jest.fn();
+    const refreshTrackHighlighting = jest.fn();
     const context = load('playlist-display.js', {
       State: state, populateMobilePlaylistList: mobile, formatTotalDuration: jest.fn(),
       showError, showLoading: jest.fn(), showConnectPrompt: jest.fn(),
@@ -212,7 +296,7 @@ describe('Playlist sidebar controls', () => {
         getAllUserPlaylists: async () => [{id: 'plain', name: 'Plain', items: {total: 0}}],
         getPlaylistTracks: async () => ({items: []}), getAllPlaylistTracks: async () => [],
       },
-      cachePlaylistTracks: jest.fn(),
+      cachePlaylistTracks: jest.fn(), refreshTrackHighlighting,
       Sortable: function(el, options) { this.el = el; this.options = options; this.destroy = jest.fn(); sortables.push(this); },
       document: {
         getElementById: (id) => id === 'playlists-list' ? list : search,
@@ -254,7 +338,9 @@ describe('Playlist sidebar controls', () => {
       .toHaveLength(2);
 
     search.value = '';
+    currentPlaylist = {id: 'source', owner: {id: 'other'}};
     await context.loadPlaylists();
+    expect(refreshTrackHighlighting).toHaveBeenCalledTimes(1);
     expect(list.children.map((child) => child.className || child.dataset.playlistId))
       .toEqual(['playlist-set-warning', 'plain']);
     expect(sortables[sortables.length - 1].options.disabled).toBe(true);
