@@ -102,7 +102,7 @@ function signature(preview) {
   });
 }
 
-async function saveDestinationBPMs(destination, entries, sourceData) {
+export async function saveDestinationBPMs(destination, entries, sourceData) {
   const records = entries.map(entry => {
     const observation = entry.observations[0];
     if (!observation) {

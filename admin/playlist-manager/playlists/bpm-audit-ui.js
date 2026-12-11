@@ -1,6 +1,8 @@
 import { BaseModal } from '/components/modals/modal-base.js';
 import { listBPMPlaylistSets } from './bpm-set-service.js';
 import { auditBPMPlaylistSet } from './bpm-audit-service.js';
+import { correctBPMTracks } from './bpm-correction-service.js';
+import { renderBPMCorrections } from './bpm-correction-renderer.js';
 
 function renderAudit(container, report) {
   container.replaceChildren();
@@ -36,9 +38,15 @@ function renderAudit(container, report) {
 
 export function initBPMAudit() {
   let busy = false;
+  const completion = new BaseModal({
+    id: 'bpm-audit-complete-modal', title: 'BPM playlists updated', size: 'small',
+    content: '<p></p>',
+    buttons: [{ text: 'Done', class: 'btn-primary', onClick: instance => instance.hide() }],
+    onClose: () => modal.show()
+  });
   const modal = new BaseModal({
     id: 'bpm-audit-modal', title: 'Audit BPM playlist set', size: 'large',
-    content: `<p>This read-only audit compares Spotify membership with saved checkpoints and BPM evidence. It does not change playlists, reviews or checkpoints.</p>
+    content: `<p>The audit compares Spotify membership with saved checkpoints and BPM evidence. It makes no changes unless you select and confirm corrections.</p>
       <label>Set to audit <select data-audit-set></select></label>
       <p data-audit-progress role="status" aria-live="polite"></p>
       <p data-audit-error role="alert" hidden></p>
@@ -56,12 +64,23 @@ export function initBPMAudit() {
   const progress = root.querySelector('[data-audit-progress]');
   const error = root.querySelector('[data-audit-error]');
   const results = root.querySelector('[data-audit-results]');
+  const activity = document.createElement('div');
+  activity.className = 'bpm-populate-activity';
+  activity.setAttribute('role', 'status');
+  activity.setAttribute('aria-live', 'polite');
+  activity.hidden = true;
+  const spinner = document.createElement('i');
+  spinner.className = 'fas fa-spinner fa-spin';
+  spinner.setAttribute('aria-hidden', 'true');
+  const activityMessage = document.createElement('span');
+  activity.append(spinner, activityMessage);
+  root.querySelector('.modal-footer').prepend(activity);
 
   async function run(work) {
     if (busy) return;
     busy = true;
     root.setAttribute('aria-busy', 'true');
-    root.querySelectorAll('button, select').forEach(control => { control.disabled = true; });
+    root.querySelectorAll('button, input, select').forEach(control => { control.disabled = true; });
     error.hidden = true;
     try {
       await work();
@@ -73,7 +92,7 @@ export function initBPMAudit() {
     } finally {
       busy = false;
       root.setAttribute('aria-busy', 'false');
-      root.querySelectorAll('button, select').forEach(control => { control.disabled = false; });
+      root.querySelectorAll('button, input, select').forEach(control => { control.disabled = false; });
     }
   }
 
@@ -101,6 +120,31 @@ export function initBPMAudit() {
       if (!select.value) throw new Error('Select a completed BPM playlist set.');
       const report = await auditBPMPlaylistSet(select.value, message => { progress.textContent = message; });
       renderAudit(results, report);
+      renderBPMCorrections(results, report.corrections, async selected => {
+        let completed = false;
+        activity.hidden = false;
+        activityMessage.textContent = 'Preparing to move tracks...';
+        try {
+          await run(async () => {
+            await correctBPMTracks(select.value, selected, message => {
+              progress.textContent = message;
+              activityMessage.textContent = message;
+            });
+            results.replaceChildren();
+            progress.textContent = `Corrected ${selected.length} tracks. Run the audit again to refresh the findings.`;
+            completed = true;
+          });
+        } finally {
+          activity.hidden = true;
+        }
+        if (completed) {
+          completion.setContent(`<p>Corrected ${selected.length} track(s). Run the audit again to refresh the findings.</p>`);
+          modal.hide();
+          completion.show();
+        } else {
+          progress.textContent = 'The move did not complete. Run the audit again to reconcile any partial changes.';
+        }
+      }, modal);
       progress.textContent = 'Audit complete. Findings are observations, not proof of how changes occurred.';
     });
   }

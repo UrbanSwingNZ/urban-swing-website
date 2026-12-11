@@ -111,6 +111,9 @@ describe('Incremental BPM playlist processing', () => {
       addTracksToPlaylist: jest.fn(async (id, uris) => {
         items.get(id).push(...uris.map((uri) => item(uri.split(':').pop())));
       }),
+      removeTracksFromPlaylist: jest.fn(async (id, uris) => {
+        items.set(id, items.get(id).filter((value) => !uris.includes(value.track.uri)));
+      }),
     };
     context = vm.createContext({
       db, spotifyAPI: api, console: {log: jest.fn(), error: jest.fn()},
@@ -126,6 +129,7 @@ describe('Incremental BPM playlist processing', () => {
       '../../../admin/playlist-manager/playlists/bpm-processing-service.js',
       '../../../admin/playlist-manager/playlists/bpm-populate-service.js',
       '../../../admin/playlist-manager/playlists/bpm-audit-service.js',
+      '../../../admin/playlist-manager/playlists/bpm-correction-service.js',
     ]) {
       const source = fs.readFileSync(path.join(__dirname, file), 'utf8')
         .replace(/^import [\s\S]*?;\r?\n/gm, '')
@@ -137,6 +141,143 @@ describe('Incremental BPM playlist processing', () => {
 
   const preview = (set = 'set', selected = sources) =>
     context.prepareBPMPlaylistPopulation(set, selected, 140);
+
+  it('moves selected re-reviewed completed tracks and removes every wrong copy', async () => {
+    sourceTracks(['a', 'b']);
+    await context.populateBPMPlaylists(await preview());
+    items.get('p2').push(item('a'));
+    for (const id of ['a', 'b']) {
+      documents.set(`bpmReviews/${id}`, {
+        originalBpm: 90, reviewedSourceBpm: 90, reviewedSourceBpms: [90],
+        confirmedBpm: 120, correctedBpm: 120, status: 'corrected',
+      });
+    }
+    const candidates = await context.prepareBPMCorrections('set', sources, 140);
+    expect(candidates.map((entry) => entry.trackId)).toEqual(['a', 'b']);
+    await context.correctBPMTracks('set', [candidates[0]], () => {}, {sources, threshold: 140});
+    expect(items.get('p2').map((entry) => entry.track.id)).toEqual(['b']);
+    expect(items.get('p3').map((entry) => entry.track.id)).toEqual(['a']);
+    expect(documents.get('bpmPlaylistProcessing/3_seta').completedDestinations).toEqual(['p3']);
+    expect((await context.auditBPMPlaylistSet('set')).corrections.map((entry) => entry.trackId)).toEqual(['b']);
+  });
+
+  it('excludes conflicting evidence and rejects stale corrections', async () => {
+    sourceTracks(['a']);
+    await context.populateBPMPlaylists(await preview());
+    documents.set('bpmReviews/a', {
+      originalBpm: 90, reviewedSourceBpm: 90, reviewedSourceBpms: [90],
+      confirmedBpm: 120, correctedBpm: 120, status: 'corrected',
+    });
+    const selected = await context.prepareBPMCorrections('set', sources, 140);
+    documents.get('songData/p2').tracks[0].bpm = 95;
+    expect(await context.prepareBPMCorrections('set', sources, 140)).toHaveLength(0);
+    await expect(context.correctBPMTracks('set', selected)).rejects.toThrow('changed');
+    expect(api.removeTracksFromPlaylist).not.toHaveBeenCalled();
+    expect(items.get('p2')).toHaveLength(1);
+  });
+
+  it('excludes conflicting or removed source tracks even if already completed', async () => {
+    sourceTracks(['a']);
+    await context.populateBPMPlaylists(await preview());
+    documents.set('bpmReviews/a', {
+      originalBpm: 90, reviewedSourceBpm: 90, reviewedSourceBpms: [90],
+      confirmedBpm: 120, correctedBpm: 120, status: 'corrected',
+    });
+    const selected = await context.prepareBPMCorrections('set', sources, 140);
+    documents.get('songData/source').tracks[0].bpm = 95;
+    expect(await context.prepareBPMCorrections('set', sources, 140)).toHaveLength(0);
+    await expect(context.correctBPMTracks('set', selected, () => {}, {sources, threshold: 140}))
+      .rejects.toThrow('changed');
+    documents.get('songData/source').tracks[0].bpm = 90;
+    items.set('source', []);
+    expect(await context.prepareBPMCorrections('set', sources, 140)).toHaveLength(0);
+    expect(api.removeTracksFromPlaylist).not.toHaveBeenCalled();
+  });
+
+  it('rechecks source evidence after adding but before removing wrong copies', async () => {
+    sourceTracks(['a']);
+    await context.populateBPMPlaylists(await preview());
+    documents.set('bpmReviews/a', {
+      originalBpm: 90, reviewedSourceBpm: 90, reviewedSourceBpms: [90],
+      confirmedBpm: 120, correctedBpm: 120, status: 'corrected',
+    });
+    const selected = await context.prepareBPMCorrections('set', sources, 140);
+    api.addTracksToPlaylist.mockImplementationOnce(async (id, uris) => {
+      items.get(id).push(...uris.map((uri) => item(uri.split(':').pop())));
+      documents.get('songData/source').tracks[0].bpm = 95;
+    });
+    await expect(context.correctBPMTracks('set', selected, () => {}, {sources, threshold: 140}))
+      .rejects.toThrow('changed');
+    expect(items.get('p2')).toHaveLength(1);
+    expect(items.get('p3')).toHaveLength(1);
+    expect(api.removeTracksFromPlaylist).not.toHaveBeenCalled();
+  });
+
+  it('retries safely after add and removal failures', async () => {
+    sourceTracks(['a']);
+    await context.populateBPMPlaylists(await preview());
+    documents.set('bpmReviews/a', {
+      originalBpm: 90, reviewedSourceBpm: 90, reviewedSourceBpms: [90],
+      confirmedBpm: 120, correctedBpm: 120, status: 'corrected',
+    });
+    api.addTracksToPlaylist.mockRejectedValueOnce(new Error('Add failed'));
+    await expect(context.correctBPMTracks('set', (await context.auditBPMPlaylistSet('set')).corrections))
+      .rejects.toThrow('Add failed');
+    expect(items.get('p2')).toHaveLength(1);
+    expect(api.removeTracksFromPlaylist).not.toHaveBeenCalled();
+    api.removeTracksFromPlaylist.mockRejectedValueOnce(new Error('Remove failed'));
+    await expect(context.correctBPMTracks('set', (await context.auditBPMPlaylistSet('set')).corrections))
+      .rejects.toThrow('Remove failed');
+    expect(items.get('p2')).toHaveLength(1);
+    expect(items.get('p3')).toHaveLength(1);
+    await context.correctBPMTracks('set', (await context.auditBPMPlaylistSet('set')).corrections);
+    expect(items.get('p2')).toHaveLength(0);
+    expect(items.get('p3')).toHaveLength(1);
+  });
+
+  it('batches large corrections within Spotify limits', async () => {
+    const ids = Array.from({length: 101}, (_, index) => `song${index}`);
+    sourceTracks(ids);
+    await context.populateBPMPlaylists(await preview());
+    for (const id of ids) {
+      documents.set(`bpmReviews/${id}`, {
+        originalBpm: 90, reviewedSourceBpm: 90, reviewedSourceBpms: [90],
+        confirmedBpm: 120, correctedBpm: 120, status: 'corrected',
+      });
+    }
+    api.addTracksToPlaylist.mockClear();
+    const candidates = (await context.auditBPMPlaylistSet('set')).corrections;
+    await context.correctBPMTracks('set', candidates);
+    expect(api.addTracksToPlaylist.mock.calls.map((call) => call[1].length)).toEqual([100, 1]);
+    expect(api.removeTracksFromPlaylist.mock.calls.map((call) => call[1].length)).toEqual([100, 1]);
+    expect(items.get('p2')).toHaveLength(0);
+    expect(items.get('p3')).toHaveLength(101);
+  });
+
+  it('leaves the wrong copy until all overlapping destinations and checkpoints succeed', async () => {
+    const set = documents.get('bpmPlaylistSets/set');
+    set.overlapsConfirmed = true;
+    set.ranges[0].max = 80;
+    set.ranges[1].min = 75;
+    set.ranges[1].max = 85;
+    set.ranges[2].min = 86;
+    sourceTracks(['a']);
+    await context.populateBPMPlaylists(await preview());
+    documents.set('bpmReviews/a', {
+      originalBpm: 90, reviewedSourceBpm: 90, reviewedSourceBpms: [90],
+      confirmedBpm: 80, correctedBpm: 80, status: 'corrected',
+    });
+    const selected = (await context.auditBPMPlaylistSet('set')).corrections;
+    failedCheckpoint = true;
+    await expect(context.correctBPMTracks('set', selected)).rejects.toThrow('Checkpoint write failed');
+    expect(items.get('p3')).toHaveLength(1);
+    expect(api.removeTracksFromPlaylist).not.toHaveBeenCalled();
+    failedCheckpoint = false;
+    await context.correctBPMTracks('set', (await context.auditBPMPlaylistSet('set')).corrections);
+    expect(items.get('p1')).toHaveLength(1);
+    expect(items.get('p2')).toHaveLength(1);
+    expect(items.get('p3')).toHaveLength(0);
+  });
 
   it('processes 200 tracks, then only 50 new tracks and no destinations when unchanged', async () => {
     const ids = Array.from({length: 250}, (_, index) => `track${index}`);

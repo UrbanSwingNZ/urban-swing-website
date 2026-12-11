@@ -5,6 +5,8 @@ import { listBPMPlaylistSets } from './bpm-set-service.js';
 import { prepareBPMPlaylistPopulation, populateBPMPlaylists } from './bpm-populate-service.js';
 import { loadPlaylists } from './playlist-display.js';
 import { renderBPMPopulationPreview } from './bpm-populate-renderer.js';
+import { prepareBPMCorrections, correctBPMTracks } from './bpm-correction-service.js';
+import { renderBPMCorrections } from './bpm-correction-renderer.js';
 
 function node(tag, text) {
   const element = document.createElement(tag);
@@ -159,10 +161,35 @@ export function initBPMPopulation() {
       preview = await prepareBPMPlaylistPopulation(setSelect.value, selected, threshold.value, state => {
         progress.textContent = `Scanned ${state.completed} of ${state.total} sources: ${state.name}`;
       });
+      const corrections = await prepareBPMCorrections(setSelect.value, selected, threshold.value,
+        message => { progress.textContent = message; });
+      preview.corrections = corrections;
       renderBPMPopulationPreview(results, preview, 'Confirm and add tracks', footer);
+      renderBPMCorrections(results, corrections, async chosen => {
+        let completed = false;
+        activity.hidden = false;
+        try {
+          await run(async () => {
+            updateActivity('Preparing to move tracks...');
+            await correctBPMTracks(setSelect.value, chosen, updateActivity,
+              { sources: selected, threshold: threshold.value });
+            invalidate();
+            updateActivity(`Corrected ${chosen.length} tracks. Preview again to refresh additions.`);
+            await loadPlaylists();
+            completed = true;
+          });
+        } finally {
+          activity.hidden = true;
+        }
+        if (completed) {
+          completion.setContent(`<p>Corrected ${chosen.length} track(s).</p>`);
+          modal.hide();
+          completion.show();
+        }
+      }, modal);
       const confirm = footer.querySelector('[data-populate-confirm]');
       if (confirm) confirm.disabled = true;
-      progress.textContent = preview.destinations.length ?
+      progress.textContent = corrections.length ? 'Review the proposed additions and select any tracks to move.' : preview.destinations.length ?
         'Review the proposed additions and skipped tracks before confirming.' :
         preview.skipped.length ? 'No tracks are ready to add. Resolve the skipped tracks and preview again.' :
           'The selected sources are up to date for this set.';
