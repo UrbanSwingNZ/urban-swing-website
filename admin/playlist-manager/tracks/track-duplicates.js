@@ -8,7 +8,7 @@ import * as State from '../playlist-state.js';
  * @param {string} trackId - Spotify track ID
  * @param {string} currentPlaylistId - Current playlist ID to exclude
  * @param {string} currentUserId - Current user ID to filter owned playlists
- * @returns {Array<{id: string, name: string}>} Array of user-owned playlists containing this track
+ * @returns {Array<{id: string, name: string}>} Non-set user-owned playlists containing this track
  */
 export function findTrackInOtherPlaylists(trackId, currentPlaylistId, currentUserId) {
   const allPlaylists = State.getAllPlaylists();
@@ -20,6 +20,8 @@ export function findTrackInOtherPlaylists(trackId, currentPlaylistId, currentUse
     
     // Only check playlists owned by the current user
     if (playlist.owner?.id !== currentUserId) continue;
+
+    if (playlist.bpmManaged) continue;
     
     // Check if track exists in this playlist's cached tracks
     const cachedTracks = window._playlistTracksCache?.[playlist.id];

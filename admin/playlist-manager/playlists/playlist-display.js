@@ -8,7 +8,7 @@ import { populateMobilePlaylistList, updateSelectedPlaylist } from '../mobile-pl
 import { showPlaylistMenu } from './playlist-ui-handlers.js';
 import { selectPlaylist } from './playlist-selection.js';
 import { formatTotalDuration } from '../tracks/track-utils.js';
-import { cachePlaylistTracks } from '../tracks/track-duplicates.js';
+import { cachePlaylistTracks, refreshTrackHighlighting } from '../tracks/track-duplicates.js';
 import { savePlaylistOrderToFirestore, loadPlaylistOrderFromFirestore } from '../firestore-utils.js';
 import { getBPMReviewSources } from '../tracks/bpm-review-scan.js';
 
@@ -101,10 +101,11 @@ export async function loadPlaylists() {
     } catch (error) {
       console.error('Could not load playlist sets:', error);
       playlistSetLoadError = error.message;
-      showError('Could not group playlist sets. Reordering is disabled; refresh to retry. ' + error.message);
+      showError('Could not group playlist sets. Reordering is disabled and track highlights may include set playlists; refresh to retry. ' + error.message);
       playlistsWithSets = playlistsWithDurations;
     }
     State.setAllPlaylists(playlistsWithSets);
+    if (State.getCurrentPlaylist()) refreshTrackHighlighting();
     
     // Apply saved custom playlist order if it exists (before displaying)
     await restorePlaylistOrder(playlistsWithSets);
