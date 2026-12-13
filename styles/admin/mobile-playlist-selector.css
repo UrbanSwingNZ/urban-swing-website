@@ -261,12 +261,30 @@
   .mobile-playlists-list .playlist-info {
     flex: 1;
     min-width: 0;
+    text-align: left;
+  }
+
+  .mobile-playlists-list .playlist-name-row {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-sm);
+    margin: 0 0 4px 0;
+  }
+
+  .mobile-playlists-list .playlist-avg-bpm {
+    flex-shrink: 0;
+    margin-left: auto;
+    font-size: 0.85rem;
+    opacity: 0.7;
+    white-space: nowrap;
   }
 
   .mobile-playlists-list .playlist-name {
+    flex: 1;
+    min-width: 0;
     font-weight: 500;
     font-size: 1rem;
-    margin: 0 0 4px 0;
+    margin: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

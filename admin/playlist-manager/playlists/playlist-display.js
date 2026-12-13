@@ -11,6 +11,8 @@ import { formatTotalDuration } from '../tracks/track-utils.js';
 import { cachePlaylistTracks, refreshTrackHighlighting } from '../tracks/track-duplicates.js';
 import { savePlaylistOrderToFirestore, loadPlaylistOrderFromFirestore } from '../firestore-utils.js';
 import { getBPMReviewSources } from '../tracks/bpm-review-scan.js';
+import { loadAndMergeBPMData } from '../tracks/bpm-service.js';
+import { formatAverageBPM, setPlaylistAverageBPM, updatePlaylistSummary } from './playlist-summary.js';
 
 const expandedSidebarSets = new Set();
 let playlistSetLoadError = null;
@@ -51,7 +53,12 @@ async function preloadAllPlaylistTracks(playlists) {
       
       // Cache the track IDs
       cachePlaylistTracks(playlist.id, tracks);
-      
+
+      try {
+        setPlaylistAverageBPM(playlist.id, await loadAndMergeBPMData(playlist.id, tracks));
+      } catch (error) {
+        console.warn(`Failed to calculate average BPM for playlist ${playlist.name}:`, error);
+      }
     } catch (error) {
       console.warn(`Failed to preload tracks for playlist ${playlist.name}:`, error);
     }
@@ -230,7 +237,11 @@ export function displayPlaylists(playlists) {
           </div>
           <div class="playlist-item-info">
             <div class="playlist-item-name">${playlist.name}</div>
-            <div class="playlist-item-count">${playlist.items.total} tracks <span class="playlist-item-duration">${formattedDuration}</span></div>
+            <div class="playlist-item-count">
+              <span class="playlist-item-tracks">${playlist.items.total} tracks</span>
+              <span class="playlist-item-avg-bpm">${formatAverageBPM(playlist.id)}</span>
+            </div>
+            <div class="playlist-item-duration">${formattedDuration}</div>
           </div>
           <div class="playlist-item-actions">
             <button class="playlist-menu-btn" data-playlist-id="${playlist.id}">
@@ -463,23 +474,7 @@ export async function updatePlaylistTrackCount(playlistId, delta, trackDuration 
       ? formatTotalDuration(playlist.calculatedDuration)
       : '0 min';
     
-    // Update the UI element in sidebar (desktop)
-    const playlistItem = document.querySelector(`.playlists-list [data-playlist-id="${playlistId}"]`);
-    if (playlistItem) {
-      const countEl = playlistItem.querySelector('.playlist-item-count');
-      if (countEl) {
-        countEl.innerHTML = `${playlist.items.total} tracks <span class="playlist-item-duration">${formattedDuration}</span>`;
-      }
-    }
-    
-    // Update mobile playlist list
-    const mobilePlaylistItem = document.querySelector(`.mobile-playlists-list [data-playlist-id="${playlistId}"]`);
-    if (mobilePlaylistItem) {
-      const mobileCountEl = mobilePlaylistItem.querySelector('.playlist-tracks');
-      if (mobileCountEl) {
-        mobileCountEl.innerHTML = `${playlist.items.total} tracks • <span class="playlist-item-duration">${formattedDuration}</span>`;
-      }
-    }
+    updatePlaylistSummary(playlistId, playlist.items.total, formattedDuration);
   }
 }
 

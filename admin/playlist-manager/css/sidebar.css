@@ -478,13 +478,23 @@
 }
 
 .playlist-item-count {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-xs);
   font-size: 0.85rem;
   color: var(--gray-650);
   user-select: none;
 }
 
-.playlist-item-count .playlist-item-duration {
-  display: block;
+.playlist-item-avg-bpm {
+  white-space: nowrap;
+}
+
+.playlist-item-duration {
+  font-size: 0.85rem;
+  color: var(--gray-650);
+  user-select: none;
 }
 
 /* Mobile Sidebar */

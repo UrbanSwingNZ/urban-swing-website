@@ -4,6 +4,7 @@
    ======================================== */
 
 import { formatTotalDuration } from './tracks/track-utils.js';
+import { formatAverageBPM } from './playlists/playlist-summary.js';
 
 const expandedMobileSets = new Set();
 
@@ -164,7 +165,10 @@ export function populateMobilePlaylistList(groups, selectedPlaylistId, setLoadEr
         <a href="#" data-playlist-id="${playlist.id}">
           <img src="${imageUrl}" alt="${playlist.name}">
           <div class="playlist-info">
-            <p class="playlist-name">${playlist.name}</p>
+            <div class="playlist-name-row">
+              <p class="playlist-name">${playlist.name}</p>
+              <span class="playlist-avg-bpm">${formatAverageBPM(playlist.id)}</span>
+            </div>
             <p class="playlist-tracks">${playlist.items?.total || 0} tracks • ${formattedDuration}</p>
           </div>
         </a>
