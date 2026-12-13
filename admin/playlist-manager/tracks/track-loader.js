@@ -9,6 +9,7 @@ import { stopCurrentAudio } from './track-audio.js';
 import { formatTotalDuration } from './track-utils.js';
 import { loadAndMergeBPMData, searchAndCopyMissingBPM } from './bpm-service.js';
 import { cachePlaylistTracks } from './track-duplicates.js';
+import { setPlaylistAverageBPM, updatePlaylistSummary } from '../playlists/playlist-summary.js';
 
 // ========================================
 // PERFORMANCE CONFIGURATION
@@ -65,25 +66,10 @@ export async function loadTracks(playlistId) {
       headerTrackCount.textContent = currentTracks.length;
     }
     
-    // Update sidebar track count and duration with actual loaded data
+    // Update sidebar track count, duration and average BPM with actual loaded data
     setTimeout(() => {
-      // Update desktop sidebar (in playlist list)
-      const playlistItem = document.querySelector(`.playlists-list [data-playlist-id="${playlistId}"]`);
-      if (playlistItem) {
-        const countEl = playlistItem.querySelector('.playlist-item-count');
-        if (countEl) {
-          countEl.innerHTML = `${currentTracks.length} tracks <span class="playlist-item-duration">${formattedDuration}</span>`;
-        }
-      }
-      
-      // Update mobile playlist selector (if visible)
-      const mobilePlaylistItem = document.querySelector(`.mobile-playlists-list [data-playlist-id="${playlistId}"]`);
-      if (mobilePlaylistItem) {
-        const mobileCountEl = mobilePlaylistItem.querySelector('.playlist-tracks');
-        if (mobileCountEl) {
-          mobileCountEl.innerHTML = `${currentTracks.length} tracks • <span class="playlist-item-duration">${formattedDuration}</span>`;
-        }
-      }
+      updatePlaylistSummary(playlistId, currentTracks.length, formattedDuration);
+      setPlaylistAverageBPM(playlistId, currentTracks);
     }, 100);
     
     // Display tracks immediately (progressive rendering)

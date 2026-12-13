@@ -28,6 +28,26 @@ function element() {
 }
 
 describe('Playlist sidebar controls', () => {
+  it('averages BPM over tracks that have one and updates rendered playlist rows', () => {
+    const desktopLabel = {textContent: ''};
+    const mobileLabel = {textContent: ''};
+    const rows = [desktopLabel, mobileLabel].map((label) => ({querySelector: () => label}));
+    const header = {textContent: '', dataset: {playlistId: 'p1'}};
+    const summary = load('playlist-summary.js', {document: {
+      querySelectorAll: () => rows, getElementById: () => header,
+    }});
+    const track = (tempo) => ({track: {id: String(tempo)}, audioFeatures: tempo ? {tempo} : undefined});
+
+    expect(summary.calculateAverageBPM([track(100), track(100), track(null)])).toBe(100);
+    expect(summary.calculateAverageBPM([track(null)])).toBeNull();
+    expect(summary.formatAverageBPM('p1')).toBe('');
+    summary.setPlaylistAverageBPM('p1', [track(120), track(125), track(null)]);
+    expect([desktopLabel.textContent, mobileLabel.textContent]).toEqual(['Avg BPM: 123', 'Avg BPM: 123']);
+    expect(header.textContent).toBe('Avg BPM: 123');
+    summary.setPlaylistAverageBPM('p2', [track(null)]);
+    expect(summary.formatAverageBPM('p2')).toBe('Avg BPM: —');
+    expect(header.textContent).toBe('Avg BPM: 123');
+  });
   it.each(['owner', 'other'])('highlights tracks only against owned non-set playlists when source owner is %s', async (sourceOwner) => {
     const sources = load('../tracks/bpm-review-scan.js', {
       db: {collection: () => ({get: async () => ({
@@ -290,6 +310,8 @@ describe('Playlist sidebar controls', () => {
       State: state, populateMobilePlaylistList: mobile, formatTotalDuration: jest.fn(),
       showError, showLoading: jest.fn(), showConnectPrompt: jest.fn(),
       getBPMReviewSources: async () => { throw new Error('Registry unavailable'); },
+      loadAndMergeBPMData: async (id, tracks) => tracks, setPlaylistAverageBPM: jest.fn(),
+      formatAverageBPM: () => '', updatePlaylistSummary: jest.fn(),
       loadPlaylistOrderFromFirestore: async () => null, savePlaylistOrderToFirestore: saved,
       spotifyAPI: {
         getCurrentUser: async () => ({id: 'owner'}),

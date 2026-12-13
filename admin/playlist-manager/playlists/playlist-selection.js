@@ -4,6 +4,7 @@
 import * as State from '../playlist-state.js';
 import { updateSaveOrderButton, loadTracks } from '../track-operations.js';
 import { updateSelectedPlaylist } from '../mobile-playlist-selector.js';
+import { formatAverageBPM } from './playlist-summary.js';
 
 /**
  * Select a playlist and load its tracks
@@ -61,7 +62,9 @@ export async function performPlaylistSelection(playlist) {
   
   document.getElementById('playlist-image').src = imageUrl;
   document.getElementById('playlist-name').textContent = playlist.name;
-  document.getElementById('playlist-description').textContent = playlist.description || 'No description';
+  const avgBpmEl = document.getElementById('playlist-avg-bpm');
+  avgBpmEl.dataset.playlistId = playlist.id;
+  avgBpmEl.textContent = formatAverageBPM(playlist.id);
   document.getElementById('playlist-track-count').textContent = playlist.items.total;
   
   // Load tracks (will be imported from track-operations)
