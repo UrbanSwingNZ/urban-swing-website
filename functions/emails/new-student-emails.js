@@ -240,7 +240,11 @@ function generateWelcomeEmail(student, casualRate, studentRate, concessionPackag
         
         <div style="background: ${colors.bgLight}; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
           <p style="margin: 0 0 15px 0; font-size: 1rem; color: ${colors.textPrimary};">
-            <strong style="color: ${colors.purplePrimary};">When:</strong> Every Thursday, 7:15 PM - 9:15 PM
+            <strong style="color: ${colors.purplePrimary};">When:</strong> Every Thursday<br>
+            7:15 PM - Improver's Class*<br>
+            7:45 PM - Check in and registration for Beginner's Class<br>
+            <br>
+            <em>* Check in with a teacher to see if Improver's is suitable for you.</em>
           </p>
           <p style="margin: 0; font-size: 1rem; color: ${colors.textPrimary};">
             <strong style="color: ${colors.purplePrimary};">Where:</strong> Dance Express Studios, Cnr Taradale Rd & Austin St, Onekawa, Napier
@@ -389,7 +393,10 @@ Hi ${student.firstName}!
 Thank you for registering with Urban Swing! We're excited to have you join our dance community.
 
 CLASS INFORMATION
-When: Every Thursday, 7:15 PM - 9:15 PM
+When: Every Thursday
+7:15 PM - Improver's Class*
+7:45 PM - Check in and registration for Beginner's Class
+* Check in with a teacher to see if Improver's is suitable for you.
 Where: Dance Express Studios, Cnr Taradale Rd & Austin St, Onekawa, Napier
 
 PRICING
