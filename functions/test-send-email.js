@@ -19,8 +19,10 @@ const testStudent = {
 // Pricing (typical Urban Swing rates)
 const casualRate = 20;
 const studentRate = 15;
-const fiveClassPrice = 90;
-const tenClassPrice = 170;
+const concessionPackages = [
+  {name: "5 Class Concession", numberOfClasses: 5, price: 90, expiryMonths: 3},
+  {name: "8 Class Concession", numberOfClasses: 8, price: 140, expiryMonths: 6},
+];
 const hasUserAccount = false; // Set to true if testing with portal access
 
 async function sendTestEmail() {
@@ -32,8 +34,7 @@ async function sendTestEmail() {
         testStudent,
         casualRate,
         studentRate,
-        fiveClassPrice,
-        tenClassPrice,
+        concessionPackages,
         hasUserAccount,
     );
 

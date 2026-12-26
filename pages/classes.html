@@ -140,6 +140,7 @@
         </div>
         <div class="card-body">
           <table class="pricing-table">
+            <tbody>
             <tr>
               <td>Casual Rate</td>
               <td id="casual-rate-price">Loading...</td>
@@ -148,14 +149,14 @@
               <td>Student Rate*</td>
               <td id="student-rate-price">Loading...</td>
             </tr>
+            </tbody>
+            <tbody id="concession-pricing">
             <tr>
-              <td>5 Class Concession<br><i>Valid for 6 months</i></td>
-              <td id="five-class-price">Loading...</td>
+              <td>Concession packages</td>
+              <td>Loading...</td>
             </tr>
-            <tr>
-              <td>10 Class Concession<br><i>Valid for 9 months</i></td>
-              <td id="ten-class-price">Loading...</td>
-            </tr>
+            </tbody>
+            <tbody>
             <tr>
               <td colspan="2"><i>*Current student ID required.<br>
               **Beginners concessions are valid for Level 1 Classes only,
@@ -166,6 +167,7 @@
               <td colspan="2">We accept EFTPOS PayWave (contactless) transactions and cash. 
                 Please note that we're unable to accept card payments via swipe or chip insert.</td>
             </tr>
+            </tbody>
           </table>
           <!-- Register Now Button -->
           <div style="text-align: center; margin-top: var(--space-lg);">
@@ -194,8 +196,6 @@
       try {
         let casualRateFound = false;
         let studentRateFound = false;
-        let fiveClassFound = false;
-        let tenClassFound = false;
         
         // Fetch casual rates
         const casualRatesSnapshot = await firebase.firestore()
@@ -232,35 +232,49 @@
         const concessionPackagesSnapshot = await firebase.firestore()
           .collection('concessionPackages')
           .where('isActive', '==', true)
-          .orderBy('numberOfClasses', 'asc')
           .get();
         
+        const packages = [];
         concessionPackagesSnapshot.forEach(doc => {
           const pkg = doc.data();
-          if (pkg.numberOfClasses === 5) {
-            document.getElementById('five-class-price').textContent = `$ ${pkg.price.toFixed(0)}`;
-            fiveClassFound = true;
-          } else if (pkg.numberOfClasses === 10) {
-            document.getElementById('ten-class-price').textContent = `$${pkg.price.toFixed(0)}`;
-            tenClassFound = true;
+          if (!pkg.isPromo) {
+            packages.push(pkg);
           }
         });
-        
-        // Set error messages for missing concession packages
-        if (!fiveClassFound) {
-          document.getElementById('five-class-price').innerHTML = '<span style="color: red;">Error: Price not found</span>';
+
+        packages.sort((a, b) => (a.numberOfClasses ?? Infinity) - (b.numberOfClasses ?? Infinity));
+        const concessionPricing = document.getElementById('concession-pricing');
+        const rows = packages.map(pkg => {
+          const row = document.createElement('tr');
+          const details = document.createElement('td');
+          const price = document.createElement('td');
+          details.textContent = pkg.name;
+          if (pkg.expiryMonths) {
+            details.appendChild(document.createElement('br'));
+            const expiry = document.createElement('i');
+            expiry.textContent = `Valid for ${pkg.expiryMonths} month${pkg.expiryMonths === 1 ? '' : 's'}`;
+            details.appendChild(expiry);
+          }
+          price.textContent = `$${pkg.price.toFixed(2)}`;
+          row.append(details, price);
+          return row;
+        });
+        if (rows.length === 0) {
+          const row = document.createElement('tr');
+          const message = document.createElement('td');
+          message.colSpan = 2;
+          message.textContent = 'No concession packages currently available.';
+          row.appendChild(message);
+          rows.push(row);
         }
-        if (!tenClassFound) {
-          document.getElementById('ten-class-price').innerHTML = '<span style="color: red;">Error: Price not found</span>';
-        }
+        concessionPricing.replaceChildren(...rows);
         
       } catch (error) {
         console.error('Error loading pricing:', error);
         // Show error messages if Firestore query fails
         document.getElementById('casual-rate-price').innerHTML = '<span style="color: red;">Error loading price</span>';
         document.getElementById('student-rate-price').innerHTML = '<span style="color: red;">Error loading price</span>';
-        document.getElementById('five-class-price').innerHTML = '<span style="color: red;">Error loading price</span>';
-        document.getElementById('ten-class-price').innerHTML = '<span style="color: red;">Error loading price</span>';
+        document.getElementById('concession-pricing').innerHTML = '<tr><td>Concession packages</td><td><span style="color: red;">Error loading prices</span></td></tr>';
       }
     }
     

@@ -95,30 +95,23 @@ exports.sendNewStudentEmail = onDocumentCreated(
       
       logger.info(`Found ${concessionPackagesSnapshot.size} total concession packages`);
       
-      let fiveClassPrice = null;
-      let tenClassPrice = null;
+      const concessionPackages = [];
       
       concessionPackagesSnapshot.forEach(doc => {
         const pkg = doc.data();
-        // Only process active packages
-        if (pkg.isActive) {
-          logger.info(`Processing package: ${pkg.numberOfClasses} classes - $${pkg.price}`);
-          if (pkg.numberOfClasses === 5) {
-            fiveClassPrice = pkg.price;
-          } else if (pkg.numberOfClasses === 10) {
-            tenClassPrice = pkg.price;
+        if (pkg.isActive === true && !pkg.isPromo) {
+          if (typeof pkg.name !== "string" || !pkg.name.trim() ||
+              !Number.isInteger(pkg.numberOfClasses) || pkg.numberOfClasses < 1 ||
+              !Number.isFinite(pkg.price) || pkg.price < 0 ||
+              !Number.isInteger(pkg.expiryMonths) || pkg.expiryMonths < 1) {
+            throw new Error(`Invalid concession package configuration: ${doc.id}`);
           }
+          concessionPackages.push(pkg);
         }
       });
       
-      if (fiveClassPrice === null) {
-        throw new Error('5-class concession package not found in Firestore. Please check Admin Tools > Concession Types Manager and ensure the 5-class package is active.');
-      }
-      if (tenClassPrice === null) {
-        throw new Error('10-class concession package not found in Firestore. Please check Admin Tools > Concession Types Manager and ensure the 10-class package is active.');
-      }
-      
-      logger.info(`Using concession prices: 5-class=$${fiveClassPrice}, 10-class=$${tenClassPrice}`);
+      concessionPackages.sort((a, b) => a.numberOfClasses - b.numberOfClasses);
+      logger.info(`Using ${concessionPackages.length} active, non-promotional concession packages`);
       
       // Create email transporter
       const transporter = nodemailer.createTransport({
@@ -175,8 +168,7 @@ exports.sendNewStudentEmail = onDocumentCreated(
         registeredAt,
         casualRate,
         studentRate,
-        fiveClassPrice,
-        tenClassPrice,
+        concessionPackages,
         purchaseData
       );
       
@@ -185,8 +177,7 @@ exports.sendNewStudentEmail = onDocumentCreated(
         student,
         casualRate,
         studentRate,
-        fiveClassPrice,
-        tenClassPrice,
+        concessionPackages,
         hasUserAccount
       );
 

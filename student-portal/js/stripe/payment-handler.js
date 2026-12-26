@@ -155,6 +155,7 @@ async function loadCasualRates() {
                     price: data.price,
                     description: data.description || null,
                     classCount: data.numberOfClasses || data.classCount || 0,
+                    expiryMonths: data.expiryMonths,
                     type: 'concession'
                 };
                 packages.push(availablePackages[doc.id]);
@@ -207,9 +208,16 @@ async function loadCasualRates() {
                 const notice = document.createElement('div');
                 notice.className = 'radio-notice package-notice';
                 notice.style.display = 'none';
+                const validExpiry = Number.isInteger(pkg.expiryMonths) && pkg.expiryMonths > 0;
+                if (!validExpiry) {
+                    console.error('Invalid concession expiry for package:', pkg.id);
+                }
+                const expiryMessage = validExpiry
+                    ? `These concessions are valid for ${pkg.expiryMonths} month${pkg.expiryMonths === 1 ? '' : 's'} from the date of purchase.`
+                    : 'Expiry information is unavailable. Please contact us.';
                 notice.innerHTML = `
                     <i class="fas fa-ticket-alt"></i>
-                    <p><strong>Expiry:</strong> These concessions are valid for 3 months from the date of purchase.</p>
+                    <p><strong>Expiry:</strong> ${expiryMessage}</p>
                 `;
                 rateOption.appendChild(notice);
             }
