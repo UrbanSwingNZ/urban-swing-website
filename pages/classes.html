@@ -4,20 +4,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="West Coast Swing classes every Thursday at Dance Express Napier. Beginner classes start at 7:30pm. Check our pricing, location details, and register now!">
+  <meta name="description" content="West Coast Swing classes every Thursday at Dance Express Napier. Beginner check-in starts at 7:45pm. Check our pricing, location details, and register now!">
   
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://urbanswing.co.nz/classes.html">
   <meta property="og:title" content="Class Information - Urban Swing">
-  <meta property="og:description" content="West Coast Swing classes every Thursday at Dance Express Napier. Beginner classes start at 7:30pm. Register now!">
+  <meta property="og:description" content="West Coast Swing classes every Thursday at Dance Express Napier. Beginner check-in starts at 7:45pm. Register now!">
   <meta property="og:image" content="https://urbanswing.co.nz/images/urban-swing-logo.png">
   
   <!-- Twitter -->
   <meta property="twitter:card" content="summary_large_image">
   <meta property="twitter:url" content="https://urbanswing.co.nz/classes.html">
   <meta property="twitter:title" content="Class Information - Urban Swing">
-  <meta property="twitter:description" content="West Coast Swing classes every Thursday at Dance Express Napier. Beginner classes start at 7:30pm. Register now!">
+  <meta property="twitter:description" content="West Coast Swing classes every Thursday at Dance Express Napier. Beginner check-in starts at 7:45pm. Register now!">
   <meta property="twitter:image" content="https://urbanswing.co.nz/images/urban-swing-logo.png">
   
   <title>Class Information</title>
@@ -46,8 +46,6 @@
       "byDay": "https://schema.org/Thursday"
     },
     "startDate": "2024-01-01",
-    "doorTime": "19:15:00",
-    "startTime": "19:30:00",
     "eventStatus": "https://schema.org/EventScheduled",
     "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
     "location": {
@@ -110,13 +108,16 @@
           <table class="class-details-table">
         <tr>
           <td>
-            <b>When:</b><br>
+            <b style="color: var(--purple-primary)">When:</b><br>
             Every Thursday<br>
-            7:15pm - Doors open<br>
-            7:30pm - Level 1 (Beginner) class<br>
-            Classes are followed by social dancing<br>
-            <br><br>
-            <b>Where:</b><br>
+            7:15pm - Improver's Class*<br>
+            7:45pm - Check in and registration for Beginner's Class<br>
+            <br>
+            <i>* Check in with a teacher to see if Improver's is suitable for you.</i><br>
+            <br>
+            Beginner's Class is followed by social dancing<br>
+            <br>
+            <b style="color: var(--purple-primary)">Where:</b><br>
             <a href="https://www.google.co.nz/maps/place/Dance+Express+Napier/@-39.5023612,176.8847153,16z/data=!3m1!4b1!4m6!3m5!1s0x6d69b33ff4cfe433:0xc3e628c1f77dece4!8m2!3d-39.5023612!4d176.8872902!16s%2Fg%2F1tkl3hv6?entry=ttu&g_ep=EgoyMDI1MDEwOC4wIKXMDSoASAFQAw%3D%3D" target="_blank" rel="noopener noreferrer">Dance Express Studios</a><br>
             Cnr Taradale Road & Austin Street<br>
             Onekawa<br>
@@ -140,6 +141,7 @@
         </div>
         <div class="card-body">
           <table class="pricing-table">
+            <tbody>
             <tr>
               <td>Casual Rate</td>
               <td id="casual-rate-price">Loading...</td>
@@ -148,14 +150,14 @@
               <td>Student Rate*</td>
               <td id="student-rate-price">Loading...</td>
             </tr>
+            </tbody>
+            <tbody id="concession-pricing">
             <tr>
-              <td>5 Class Concession<br><i>Valid for 6 months</i></td>
-              <td id="five-class-price">Loading...</td>
+              <td>Concession packages</td>
+              <td>Loading...</td>
             </tr>
-            <tr>
-              <td>10 Class Concession<br><i>Valid for 9 months</i></td>
-              <td id="ten-class-price">Loading...</td>
-            </tr>
+            </tbody>
+            <tbody>
             <tr>
               <td colspan="2"><i>*Current student ID required.<br>
               **Beginners concessions are valid for Level 1 Classes only,
@@ -166,6 +168,7 @@
               <td colspan="2">We accept EFTPOS PayWave (contactless) transactions and cash. 
                 Please note that we're unable to accept card payments via swipe or chip insert.</td>
             </tr>
+            </tbody>
           </table>
           <!-- Register Now Button -->
           <div style="text-align: center; margin-top: var(--space-lg);">
@@ -194,8 +197,6 @@
       try {
         let casualRateFound = false;
         let studentRateFound = false;
-        let fiveClassFound = false;
-        let tenClassFound = false;
         
         // Fetch casual rates
         const casualRatesSnapshot = await firebase.firestore()
@@ -232,35 +233,49 @@
         const concessionPackagesSnapshot = await firebase.firestore()
           .collection('concessionPackages')
           .where('isActive', '==', true)
-          .orderBy('numberOfClasses', 'asc')
           .get();
         
+        const packages = [];
         concessionPackagesSnapshot.forEach(doc => {
           const pkg = doc.data();
-          if (pkg.numberOfClasses === 5) {
-            document.getElementById('five-class-price').textContent = `$ ${pkg.price.toFixed(0)}`;
-            fiveClassFound = true;
-          } else if (pkg.numberOfClasses === 10) {
-            document.getElementById('ten-class-price').textContent = `$${pkg.price.toFixed(0)}`;
-            tenClassFound = true;
+          if (!pkg.isPromo) {
+            packages.push(pkg);
           }
         });
-        
-        // Set error messages for missing concession packages
-        if (!fiveClassFound) {
-          document.getElementById('five-class-price').innerHTML = '<span style="color: red;">Error: Price not found</span>';
+
+        packages.sort((a, b) => (a.numberOfClasses ?? Infinity) - (b.numberOfClasses ?? Infinity));
+        const concessionPricing = document.getElementById('concession-pricing');
+        const rows = packages.map(pkg => {
+          const row = document.createElement('tr');
+          const details = document.createElement('td');
+          const price = document.createElement('td');
+          details.textContent = pkg.name;
+          if (pkg.expiryMonths) {
+            details.appendChild(document.createElement('br'));
+            const expiry = document.createElement('i');
+            expiry.textContent = `Valid for ${pkg.expiryMonths} month${pkg.expiryMonths === 1 ? '' : 's'}`;
+            details.appendChild(expiry);
+          }
+          price.textContent = `$${pkg.price.toFixed(2)}`;
+          row.append(details, price);
+          return row;
+        });
+        if (rows.length === 0) {
+          const row = document.createElement('tr');
+          const message = document.createElement('td');
+          message.colSpan = 2;
+          message.textContent = 'No concession packages currently available.';
+          row.appendChild(message);
+          rows.push(row);
         }
-        if (!tenClassFound) {
-          document.getElementById('ten-class-price').innerHTML = '<span style="color: red;">Error: Price not found</span>';
-        }
+        concessionPricing.replaceChildren(...rows);
         
       } catch (error) {
         console.error('Error loading pricing:', error);
         // Show error messages if Firestore query fails
         document.getElementById('casual-rate-price').innerHTML = '<span style="color: red;">Error loading price</span>';
         document.getElementById('student-rate-price').innerHTML = '<span style="color: red;">Error loading price</span>';
-        document.getElementById('five-class-price').innerHTML = '<span style="color: red;">Error loading price</span>';
-        document.getElementById('ten-class-price').innerHTML = '<span style="color: red;">Error loading price</span>';
+        document.getElementById('concession-pricing').innerHTML = '<tr><td>Concession packages</td><td><span style="color: red;">Error loading prices</span></td></tr>';
       }
     }
     
