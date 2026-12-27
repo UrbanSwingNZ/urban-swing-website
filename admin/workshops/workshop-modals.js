@@ -602,11 +602,14 @@ function attachInviteListeners(workshop, modal) {
             if (notInvited.length === 0) {
                 searchResults.innerHTML = '<div style="padding: 10px; color: var(--text-secondary);">No students found or all matching students already invited</div>';
             } else {
-                searchResults.innerHTML = notInvited.map(student => `
-                    <div class="search-result-item" data-student-id="${student.id}">
-                        ${student.firstName} ${student.lastName}
-                    </div>
-                `).join('');
+                searchResults.replaceChildren();
+                notInvited.forEach(student => {
+                    const result = document.createElement('div');
+                    result.className = 'search-result-item';
+                    result.dataset.studentId = student.id;
+                    result.textContent = `${student.firstName} ${student.lastName}`;
+                    searchResults.appendChild(result);
+                });
             }
             
             searchResults.style.display = 'block';
