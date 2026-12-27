@@ -691,9 +691,14 @@ async function handleRemoveInvite(workshopId, studentId) {
 async function handleAdminRegister(workshopId, studentId) {
     LoadingSpinner.showGlobal('Registering...');
     try {
+        const user = firebase.auth().currentUser;
+        const token = user ? await user.getIdToken() : null;
         const response = await fetch(API_CONFIG.WORKSHOP_PAYMENT, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            },
             body: JSON.stringify({ studentId, workshopId, paidOnline: false })
         });
         const result = await response.json();

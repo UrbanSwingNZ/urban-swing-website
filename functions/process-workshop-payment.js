@@ -7,6 +7,7 @@ const { onRequest } = require('firebase-functions/v2/https');
 const admin = require('firebase-admin');
 const { createCustomer } = require('./stripe/stripe-payment');
 const { stripe, CURRENCY } = require('./stripe/stripe-config');
+const { verifyStudentRequest } = require('./request-auth');
 const cors = require('cors')({ origin: true });
 
 /**
@@ -55,6 +56,12 @@ exports.processWorkshopPayment = onRequest(
         }
         
         const db = admin.firestore();
+
+        const authResult = await verifyStudentRequest(request, data.studentId);
+        if (authResult.status !== 200) {
+          response.status(authResult.status).json({ error: authResult.error });
+          return;
+        }
         
         // Step 1: Get student document
         const studentDoc = await db.collection('students').doc(data.studentId).get();
