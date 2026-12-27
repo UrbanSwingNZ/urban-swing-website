@@ -7,6 +7,7 @@
 const {onRequest} = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 const {stripe} = require("./stripe/stripe-config");
+const {verifyStudentRequest} = require("./request-auth");
 const cors = require("cors")({origin: true});
 
 /**
@@ -59,6 +60,15 @@ exports.toggleMembershipAutoRenew = onRequest(
           }
 
           const membershipData = membershipDoc.data();
+
+          const authResult = await verifyStudentRequest(
+              request,
+              membershipData.studentId,
+          );
+          if (authResult.status !== 200) {
+            response.status(authResult.status).json({error: authResult.error});
+            return;
+          }
 
           // Validate membership is recurring
           if (!membershipData.isRecurring || !membershipData.stripeSubscriptionId) {
@@ -201,6 +211,15 @@ exports.cancelMembership = onRequest(
           }
 
           const membershipData = membershipDoc.data();
+
+          const authResult = await verifyStudentRequest(
+              request,
+              membershipData.studentId,
+          );
+          if (authResult.status !== 200) {
+            response.status(authResult.status).json({error: authResult.error});
+            return;
+          }
 
           // Validate membership is active
           if (membershipData.status === "cancelled" || membershipData.status === "expired") {
@@ -356,6 +375,15 @@ exports.updateMembershipPaymentMethod = onRequest(
           }
 
           const membershipData = membershipDoc.data();
+
+          const authResult = await verifyStudentRequest(
+              request,
+              membershipData.studentId,
+          );
+          if (authResult.status !== 200) {
+            response.status(authResult.status).json({error: authResult.error});
+            return;
+          }
 
           // Validate membership is recurring
           if (!membershipData.isRecurring || !membershipData.stripeSubscriptionId) {
