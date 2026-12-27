@@ -71,14 +71,18 @@ service cloud.firestore {
                          'emailConsent', 'registeredAt'
                        ]);
       
-      // Public users can read for duplicate checking (limited to querying by their own email)
-      allow read: if request.query.limit <= 10;
-      
-      // Public users can create (for self-registration)
-      allow create: if request.resource.data.keys().hasAll([
+      // Public users can create minimal self-registration records.
+      allow create: if request.resource.data.keys().hasOnly([
+        'firstName', 'lastName', 'email', 'phoneNumber',
+        'pronouns', 'referral', 'over16Confirmed', 'termsAccepted',
+        'emailConsent', 'registeredAt', 'createdAt', 'updatedAt'
+      ]) && request.resource.data.keys().hasAll([
         'firstName', 'lastName', 'email', 'phoneNumber', 
         'over16Confirmed', 'emailConsent', 'registeredAt'
-      ]);
+      ]) && request.resource.data.firstName is string &&
+           request.resource.data.lastName is string &&
+           request.resource.data.email is string &&
+           request.resource.data.phoneNumber is string;
     }
     
     // Concession Packages - public can read, admins can write
@@ -156,13 +160,17 @@ service cloud.firestore {
       // Any authenticated user can read their own user document (needed for isStudent() check)
       allow read: if request.auth != null && request.auth.uid == userId;
       
-      // Allow querying by studentId (for backend functions)
-      allow read: if request.query.limit <= 10;
-      
-      // Public users can create their own user document during registration (backend only)
-      allow create: if request.resource.data.keys().hasAll([
+      // Authenticated users can only link their own auth UID to a student record.
+      allow create: if request.auth != null &&
+                       request.auth.uid == userId &&
+                       request.resource.data.keys().hasOnly([
         'email', 'firstName', 'lastName', 'studentId', 'role', 'createdAt'
-      ]) && request.resource.data.role == 'student';
+      ]) &&
+                       request.resource.data.keys().hasAll([
+        'email', 'firstName', 'lastName', 'studentId', 'role', 'createdAt'
+      ]) && request.resource.data.role == 'student' &&
+                       request.resource.data.studentId is string &&
+                       request.resource.data.email is string;
     }
     
     // Closedown Nights - public can read, admins can write

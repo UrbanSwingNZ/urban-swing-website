@@ -135,30 +135,7 @@ async function handleLogin() {
     loginBtn.innerHTML = `<i class="fas ${ICONS.LOADING}"></i> Logging in...`;
     
     try {
-        // First, check if email exists in students collection
-        const normalizedEmail = email.toLowerCase().trim();
-        const studentsQuery = await firebase.firestore().collection('students')
-            .where('email', '==', normalizedEmail)
-            .limit(1)
-            .get();
-        
-        if (studentsQuery.empty) {
-            // Email not found in students collection
-            throw new Error('Email address not found.');
-        }
-        
-        // Email exists in students - now check if they have a users document
-        const usersQuery = await firebase.firestore().collection('users')
-            .where('email', '==', normalizedEmail)
-            .limit(1)
-            .get();
-        
-        if (usersQuery.empty) {
-            // Student exists but no user account
-            throw new Error('Email address not registered for student portal. Please use "I\'m an existing student" to set up portal access.');
-        }
-        
-        // Both student and user exist - now try to sign in (password check)
+        // Firebase Authentication performs the credential check.
         const userCredential = await firebase.auth().signInWithEmailAndPassword(email, password);
         console.log('Login successful:', userCredential.user.uid);
         
