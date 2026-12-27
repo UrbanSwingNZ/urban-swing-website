@@ -5,6 +5,7 @@
 
 const {onDocumentCreated} = require("firebase-functions/v2/firestore");
 const {onCall} = require("firebase-functions/v2/https");
+const {HttpsError} = require("firebase-functions/v2/https");
 const {onSchedule} = require("firebase-functions/v2/scheduler");
 const {defineSecret} = require("firebase-functions/params");
 const admin = require("firebase-admin");
@@ -28,6 +29,28 @@ const emailPassword = defineSecret("EMAIL_APP_PASSWORD");
 const getFirestore = () => {
   return admin.firestore();
 };
+
+/**
+ * Require an authenticated admin or front-desk account.
+ * @param {object} request Callable function request.
+ * @return {Promise<void>}
+ */
+async function requireStaffRequest(request) {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Authentication required");
+  }
+
+  const db = getFirestore();
+  const userDoc = await db.collection("users").doc(request.auth.uid).get();
+  if (!userDoc.exists) {
+    throw new HttpsError("permission-denied", "Staff account required");
+  }
+
+  const role = userDoc.data().role;
+  if (role !== "admin" && role !== "front-desk") {
+    throw new HttpsError("permission-denied", "Staff account required");
+  }
+}
 
 const BLOCKED_DOMAINS = ["example.com", "example.net", "example.org", "test.com", "localhost"];
 
@@ -394,9 +417,9 @@ exports.sendPortalInvitationEmail = onCall(
   {
     secrets: [emailPassword],
     cors: true,
-    invoker: 'public',
   },
   async (request) => {
+    await requireStaffRequest(request);
     const {studentId} = request.data;
     
     logger.info("Portal invitation requested for student:", studentId);
@@ -516,9 +539,9 @@ exports.sendImproverPromotionAlert = onCall(
   {
     secrets: [emailPassword],
     cors: true,
-    invoker: 'public',
   },
   async (request) => {
+    await requireStaffRequest(request);
     const {
       studentId,
       studentName,
@@ -595,6 +618,7 @@ exports.sendLowBalanceEmail = onCall(
     secrets: [emailPassword],
   },
   async (request) => {
+    await requireStaffRequest(request);
     const {studentId} = request.data;
 
     if (!studentId) {
@@ -883,7 +907,7 @@ exports.sendMembershipRenewalSuccessEmail = onCall(
   {
     secrets: [emailPassword],
     cors: true,
-    invoker: 'public',
+    invoker: 'private',
   },
   async (request) => {
     const {
@@ -956,7 +980,7 @@ exports.sendMembershipRenewalFailureEmail = onCall(
   {
     secrets: [emailPassword],
     cors: true,
-    invoker: 'public',
+    invoker: 'private',
   },
   async (request) => {
     const {
@@ -1031,7 +1055,7 @@ exports.sendMembershipExpiringSoonEmail = onCall(
   {
     secrets: [emailPassword],
     cors: true,
-    invoker: 'public',
+    invoker: 'private',
   },
   async (request) => {
     const {
