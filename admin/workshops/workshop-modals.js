@@ -602,11 +602,14 @@ function attachInviteListeners(workshop, modal) {
             if (notInvited.length === 0) {
                 searchResults.innerHTML = '<div style="padding: 10px; color: var(--text-secondary);">No students found or all matching students already invited</div>';
             } else {
-                searchResults.innerHTML = notInvited.map(student => `
-                    <div class="search-result-item" data-student-id="${student.id}">
-                        ${student.firstName} ${student.lastName}
-                    </div>
-                `).join('');
+                searchResults.replaceChildren();
+                notInvited.forEach(student => {
+                    const result = document.createElement('div');
+                    result.className = 'search-result-item';
+                    result.dataset.studentId = student.id;
+                    result.textContent = `${student.firstName} ${student.lastName}`;
+                    searchResults.appendChild(result);
+                });
             }
             
             searchResults.style.display = 'block';
@@ -688,9 +691,14 @@ async function handleRemoveInvite(workshopId, studentId) {
 async function handleAdminRegister(workshopId, studentId) {
     LoadingSpinner.showGlobal('Registering...');
     try {
+        const user = firebase.auth().currentUser;
+        const token = user ? await user.getIdToken() : null;
         const response = await fetch(API_CONFIG.WORKSHOP_PAYMENT, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            },
             body: JSON.stringify({ studentId, workshopId, paidOnline: false })
         });
         const result = await response.json();

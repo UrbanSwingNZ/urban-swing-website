@@ -1,0 +1,60 @@
+.account-action-card {
+    background: var(--white);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-xl);
+    color: var(--text-primary);
+    padding: var(--space-lg);
+    text-align: left;
+}
+
+.account-action-card h2 {
+    color: var(--purple-darker);
+    margin: 0 0 var(--space-sm);
+}
+
+.account-action-card p {
+    line-height: 1.5;
+}
+
+.account-email {
+    font-weight: var(--font-weight-semibold);
+    overflow-wrap: anywhere;
+}
+
+.action-message:empty {
+    display: none;
+}
+
+.action-message.is-error {
+    color: var(--error-darker);
+}
+
+.password-hint {
+    color: var(--text-light);
+    font-size: var(--font-size-sm);
+}
+
+.account-action-card .action-btn {
+    background: var(--purple-darker);
+}
+
+.account-action-card .action-btn:hover:not(:disabled) {
+    background: var(--blue-primary);
+}
+
+.account-action-card .action-btn:disabled {
+    cursor: wait;
+    opacity: 0.6;
+    transform: none;
+}
+
+.portal-link {
+    color: var(--purple-darker);
+    display: inline-block;
+    font-weight: var(--font-weight-semibold);
+    margin: var(--space-md) var(--space-md) 0 0;
+}
+
+[hidden] {
+    display: none !important;
+}

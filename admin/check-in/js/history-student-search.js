@@ -84,21 +84,39 @@ function displayHistoryStudentResults(students, positionDropdown) {
     const clearBtn = document.getElementById('clear-history-search');
     
     // Add "All Students" option at the top
-    const allStudentsHtml = `
-        <div class="student-result" data-student-id="">
-            <div class="student-name" style="font-weight: 600; color: var(--purple-primary);">All Students</div>
-            <div class="student-email">Show all check-ins</div>
-        </div>
-    `;
-    
-    const studentsHtml = students.map(student => `
-        <div class="student-result" data-student-id="${student.id}">
-            <div class="student-name">${getStudentFullName(student)}</div>
-            <div class="student-email">${student.email || 'No email'}</div>
-        </div>
-    `).join('');
-    
-    searchResults.innerHTML = allStudentsHtml + studentsHtml;
+    searchResults.replaceChildren();
+
+    const allStudents = document.createElement('div');
+    allStudents.className = 'student-result';
+    allStudents.dataset.studentId = '';
+
+    const allStudentsName = document.createElement('div');
+    allStudentsName.className = 'student-name';
+    allStudentsName.style.fontWeight = '600';
+    allStudentsName.style.color = 'var(--purple-primary)';
+    allStudentsName.textContent = 'All Students';
+
+    const allStudentsEmail = document.createElement('div');
+    allStudentsEmail.className = 'student-email';
+    allStudentsEmail.textContent = 'Show all check-ins';
+    allStudents.append(allStudentsName, allStudentsEmail);
+    searchResults.appendChild(allStudents);
+
+    students.forEach(student => {
+        const result = document.createElement('div');
+        result.className = 'student-result';
+        result.dataset.studentId = student.id;
+
+        const name = document.createElement('div');
+        name.className = 'student-name';
+        name.textContent = getStudentFullName(student);
+
+        const email = document.createElement('div');
+        email.className = 'student-email';
+        email.textContent = student.email || 'No email';
+        result.append(name, email);
+        searchResults.appendChild(result);
+    });
     positionDropdown();
     searchResults.style.display = 'block';
     

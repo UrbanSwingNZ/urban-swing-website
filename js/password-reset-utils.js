@@ -49,36 +49,6 @@ async function sendPasswordReset(email, options = {}) {
             throw new Error('Firebase Auth not initialized');
         }
 
-        // Check if email exists in students collection (student portal specific check)
-        if (firebase.firestore) {
-            const studentsQuery = await firebase.firestore().collection('students')
-                .where('email', '==', normalizedEmail)
-                .limit(1)
-                .get();
-            
-            if (studentsQuery.empty) {
-                const message = 'No account found with this email address.';
-                if (onError) {
-                    onError(message);
-                }
-                return { success: false, message };
-            }
-            
-            // Check if student has a user account
-            const usersQuery = await firebase.firestore().collection('users')
-                .where('email', '==', normalizedEmail)
-                .limit(1)
-                .get();
-            
-            if (usersQuery.empty) {
-                const message = 'This email is not registered for the student portal. Please set up your portal access first.';
-                if (onError) {
-                    onError(message);
-                }
-                return { success: false, message };
-            }
-        }
-
         // Send password reset email
         await firebase.auth().sendPasswordResetEmail(normalizedEmail);
         

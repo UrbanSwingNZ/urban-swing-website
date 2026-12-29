@@ -156,7 +156,11 @@ function setupExistingIncompleteMode() {
     document.getElementById('firstName').disabled = true;
     document.getElementById('lastName').disabled = true;
     document.getElementById('email').disabled = true;
-    document.getElementById('phoneNumber').disabled = true;
+    const phoneNumber = document.getElementById('phoneNumber');
+    phoneNumber.disabled = true;
+    if (!studentData.phoneNumber) {
+        phoneNumber.closest('.form-group').style.display = 'none';
+    }
     document.getElementById('pronouns').disabled = true;
     
     // Hide payment section (existing students don't need to pay to create account)

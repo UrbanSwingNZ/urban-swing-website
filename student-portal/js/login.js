@@ -135,38 +135,16 @@ async function handleLogin() {
     loginBtn.innerHTML = `<i class="fas ${ICONS.LOADING}"></i> Logging in...`;
     
     try {
-        // First, check if email exists in students collection
-        const normalizedEmail = email.toLowerCase().trim();
-        const studentsQuery = await firebase.firestore().collection('students')
-            .where('email', '==', normalizedEmail)
-            .limit(1)
-            .get();
-        
-        if (studentsQuery.empty) {
-            // Email not found in students collection
-            throw new Error('Email address not found.');
-        }
-        
-        // Email exists in students - now check if they have a users document
-        const usersQuery = await firebase.firestore().collection('users')
-            .where('email', '==', normalizedEmail)
-            .limit(1)
-            .get();
-        
-        if (usersQuery.empty) {
-            // Student exists but no user account
-            throw new Error('Email address not registered for student portal. Please use "I\'m an existing student" to set up portal access.');
-        }
-        
-        // Both student and user exist - now try to sign in (password check)
+        // Firebase Authentication performs the credential check.
         const userCredential = await firebase.auth().signInWithEmailAndPassword(email, password);
         console.log('Login successful:', userCredential.user.uid);
         
         // Check if user document exists and has student role
-        const userDoc = await firebase.firestore().collection('users').doc(userCredential.user.uid).get();
+        let userDoc = await firebase.firestore().collection('users').doc(userCredential.user.uid).get();
         
         if (!userDoc.exists) {
-            throw new Error('User profile not found');
+            await completeVerifiedStudentSetup(userCredential.user);
+            userDoc = await firebase.firestore().collection('users').doc(userCredential.user.uid).get();
         }
         
         const userData = userDoc.data();
@@ -221,6 +199,52 @@ async function handleLogin() {
         loginBtn.disabled = false;
         loginBtn.textContent = 'Login';
     }
+}
+
+async function completeVerifiedStudentSetup(user) {
+    await user.reload();
+    if (!user.emailVerified) {
+        try {
+            await user.sendEmailVerification();
+        } finally {
+            await firebase.auth().signOut();
+        }
+        throw new Error('Check your email to verify your address, then sign in again to finish setting up your account.');
+    }
+
+    await user.getIdToken(true);
+    const email = user.email.toLowerCase().trim();
+    const students = await firebase.firestore().collection('students')
+        .where('email', '==', email)
+        .limit(2)
+        .get();
+    if (students.size !== 1 || students.docs[0].data().deleted === true) {
+        await firebase.auth().signOut();
+        throw new Error('Your student record could not be linked. Please contact Urban Swing.');
+    }
+
+    const student = students.docs[0];
+    const data = student.data();
+    const db = firebase.firestore();
+    const pendingRef = db.collection('pendingPortalSetups').doc(user.uid);
+    const pending = await pendingRef.get();
+    const batch = db.batch();
+    batch.set(db.collection('users').doc(user.uid), {
+        email,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        studentId: student.id,
+        role: 'student',
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    if (pending.exists && pending.data().termsAccepted === true) {
+        batch.update(student.ref, {
+            termsAccepted: true,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        batch.delete(pendingRef);
+    }
+    await batch.commit();
 }
 
 /**

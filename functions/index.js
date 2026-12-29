@@ -34,8 +34,10 @@ const {
   refreshSpotifyToken,
 } = require("./spotify-auth");
 
-exports.exchangeSpotifyToken = exchangeSpotifyToken;
-exports.refreshSpotifyToken = refreshSpotifyToken;
+if (process.env.FUNCTIONS_EMULATOR !== "true") {
+  exports.exchangeSpotifyToken = exchangeSpotifyToken;
+  exports.refreshSpotifyToken = refreshSpotifyToken;
+}
 
 // ========================================
 // EMAIL NOTIFICATIONS
@@ -82,6 +84,7 @@ exports.exportAuthUsers = exportAuthUsers;
 // ========================================
 const {createStudentWithPayment} = require("./create-student-payment");
 const {getAvailablePackages} = require("./get-available-packages");
+const {checkRegistrationStatus} = require("./check-registration-status");
 const {processCasualPayment} = require("./process-casual-payment");
 const {processConcessionPurchase} = require("./process-concession-purchase");
 const {processWorkshopPayment} = require("./process-workshop-payment");
@@ -89,6 +92,7 @@ const {deregisterWorkshop} = require("./deregister-workshop");
 
 exports.createStudentWithPayment = createStudentWithPayment;
 exports.getAvailablePackages = getAvailablePackages;
+exports.checkRegistrationStatus = checkRegistrationStatus;
 exports.processCasualPayment = processCasualPayment;
 exports.processConcessionPurchase = processConcessionPurchase;
 exports.processWorkshopPayment = processWorkshopPayment;

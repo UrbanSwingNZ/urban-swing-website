@@ -27,10 +27,30 @@ service cloud.firestore {
     function getStudentId() {
       return getUserData().studentId;
     }
+
+    // Existing linked accounts may predate email verification.
+    function hasLinkedStudentEmail() {
+      return isStudent() &&
+        exists(/databases/$(database)/documents/students/$(getStudentId())) &&
+        get(/databases/$(database)/documents/students/$(getStudentId())).data.email == request.auth.token.email;
+    }
+
+    function canReadByEmail() {
+      return request.auth != null &&
+        (request.auth.token.email_verified == true || hasLinkedStudentEmail());
+    }
     
     // Allow authenticated users (including anonymous) to read/write their own admin tokens
     match /admin_tokens/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /pendingPortalSetups/{userId} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null &&
+        request.auth.uid == userId &&
+        request.resource.data.keys().hasOnly(['termsAccepted']) &&
+        request.resource.data.termsAccepted == true;
     }
     
     // Students collection (for student database system)
@@ -42,7 +62,7 @@ service cloud.firestore {
       allow read: if isStudent() && studentId == getStudentId();
       
       // Students can also read their own document by matching email
-      allow read: if request.auth != null && 
+      allow read: if canReadByEmail() &&
                      resource.data.email == request.auth.token.email;
       
       // Students can update specific fields in their own profile (via users collection link)
@@ -59,8 +79,10 @@ service cloud.firestore {
                        ]);
       
       // Students can also update their own profile by matching email (for direct student portal access)
-      allow update: if request.auth != null && 
+      allow update: if canReadByEmail() &&
                        resource.data.email == request.auth.token.email &&
+                       (request.auth.token.email_verified == true ||
+                        (isStudent() && studentId == getStudentId())) &&
                        // Only allow updating these specific fields
                        request.resource.data.diff(resource.data).affectedKeys()
                          .hasOnly(['firstName', 'lastName', 'email', 'phoneNumber', 
@@ -71,14 +93,18 @@ service cloud.firestore {
                          'emailConsent', 'registeredAt'
                        ]);
       
-      // Public users can read for duplicate checking (limited to querying by their own email)
-      allow read: if request.query.limit <= 10;
-      
-      // Public users can create (for self-registration)
-      allow create: if request.resource.data.keys().hasAll([
+      // Public users can create minimal self-registration records.
+      allow create: if request.resource.data.keys().hasOnly([
+        'firstName', 'lastName', 'email', 'phoneNumber',
+        'pronouns', 'referral', 'over16Confirmed', 'termsAccepted',
+        'emailConsent', 'registeredAt', 'createdAt', 'updatedAt'
+      ]) && request.resource.data.keys().hasAll([
         'firstName', 'lastName', 'email', 'phoneNumber', 
         'over16Confirmed', 'emailConsent', 'registeredAt'
-      ]);
+      ]) && request.resource.data.firstName is string &&
+           request.resource.data.lastName is string &&
+           request.resource.data.email is string &&
+           request.resource.data.phoneNumber is string;
     }
     
     // Concession Packages - public can read, admins can write
@@ -156,13 +182,21 @@ service cloud.firestore {
       // Any authenticated user can read their own user document (needed for isStudent() check)
       allow read: if request.auth != null && request.auth.uid == userId;
       
-      // Allow querying by studentId (for backend functions)
-      allow read: if request.query.limit <= 10;
-      
-      // Public users can create their own user document during registration (backend only)
-      allow create: if request.resource.data.keys().hasAll([
+      // Authenticated users can only link their own auth UID to a student record.
+      allow create: if request.auth != null &&
+                       request.auth.uid == userId &&
+                       request.resource.data.keys().hasOnly([
         'email', 'firstName', 'lastName', 'studentId', 'role', 'createdAt'
-      ]) && request.resource.data.role == 'student';
+      ]) &&
+                       request.resource.data.keys().hasAll([
+        'email', 'firstName', 'lastName', 'studentId', 'role', 'createdAt'
+      ]) && request.resource.data.role == 'student' &&
+                       request.resource.data.studentId is string &&
+                       request.resource.data.email is string &&
+                       request.auth.token.email_verified == true &&
+                       request.resource.data.email == request.auth.token.email &&
+                       exists(/databases/$(database)/documents/students/$(request.resource.data.studentId)) &&
+                       get(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.email == request.auth.token.email;
     }
     
     // Closedown Nights - public can read, admins can write
@@ -301,7 +335,7 @@ service cloud.firestore {
       allow read: if isStudent() && resource.data.studentId == getStudentId();
       
       // Students can also read their own memberships by email match
-      allow read: if request.auth != null && 
+      allow read: if canReadByEmail() &&
                      exists(/databases/$(database)/documents/students/$(resource.data.studentId)) &&
                      get(/databases/$(database)/documents/students/$(resource.data.studentId)).data.email == request.auth.token.email;
     }

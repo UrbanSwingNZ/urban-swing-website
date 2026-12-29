@@ -5,12 +5,12 @@
 const stripeConfig = {
   // Publishable key - safe to expose in frontend code
   
-  // Live key (comment out when testing)
-  publishableKey: 'pk_live_51SPfib2MQLVEscGZySZULigFX7ivWq7XyjKjZRtecr3z0ROjbTUEODddTb31g03RFbVAJXAmUZhuG24awLvFOvHz00fyeKyjYi'
+  // The local emulator uses the test key; deployed sites and port 5500 use the live key.
+  publishableKey: window.LOCAL_TESTING
+    ? 'pk_test_51SPfib2MQLVEscGZezLfQYssQwPb8Byqhvz3nf5LzRkfXl5i21d3TOrhLpIUZjG3C8ssPL9rCteVD1dfnKKvwE9U00TbtXaQHn'
+    : 'pk_live_51SPfib2MQLVEscGZySZULigFX7ivWq7XyjKjZRtecr3z0ROjbTUEODddTb31g03RFbVAJXAmUZhuG24awLvFOvHz00fyeKyjYi'
 
-  // Test key for development (comment out when going live)
-  // publishableKey: 'pk_test_51SPfib2MQLVEscGZezLfQYssQwPb8Byqhvz3nf5LzRkfXl5i21d3TOrhLpIUZjG3C8ssPL9rCteVD1dfnKKvwE9U00TbtXaQHn'
 };
 
 // Note: The secret key (sk_test_...) should NEVER be in frontend code
-// It belongs in functions/.env and is only used server-side
+// Production secrets belong in Secret Manager; emulator secrets use functions/.secret.local.

@@ -5,6 +5,7 @@
 
 const {onDocumentCreated} = require("firebase-functions/v2/firestore");
 const {onCall} = require("firebase-functions/v2/https");
+const {HttpsError} = require("firebase-functions/v2/https");
 const {onSchedule} = require("firebase-functions/v2/scheduler");
 const {defineSecret} = require("firebase-functions/params");
 const admin = require("firebase-admin");
@@ -24,10 +25,46 @@ const {generateMembershipExpiringSoonEmail} = require("./emails/membership-expir
 // Define secrets for email configuration
 const emailPassword = defineSecret("EMAIL_APP_PASSWORD");
 
+function createEmailTransport(options) {
+  if (process.env.FUNCTIONS_EMULATOR === "true") {
+    return {
+      sendMail: async (message) => {
+        logger.info("LOCAL TEST EMAIL (not sent)", {
+          to: message.to,
+          subject: message.subject,
+        });
+      },
+    };
+  }
+  return nodemailer.createTransport(options);
+}
+
 // Get Firestore with explicit settings
 const getFirestore = () => {
   return admin.firestore();
 };
+
+/**
+ * Require an authenticated admin or front-desk account.
+ * @param {object} request Callable function request.
+ * @return {Promise<void>}
+ */
+async function requireStaffRequest(request) {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Authentication required");
+  }
+
+  const db = getFirestore();
+  const userDoc = await db.collection("users").doc(request.auth.uid).get();
+  if (!userDoc.exists) {
+    throw new HttpsError("permission-denied", "Staff account required");
+  }
+
+  const role = userDoc.data().role;
+  if (role !== "admin" && role !== "front-desk") {
+    throw new HttpsError("permission-denied", "Staff account required");
+  }
+}
 
 const BLOCKED_DOMAINS = ["example.com", "example.net", "example.org", "test.com", "localhost"];
 
@@ -114,13 +151,13 @@ exports.sendNewStudentEmail = onDocumentCreated(
       logger.info(`Using ${concessionPackages.length} active, non-promotional concession packages`);
       
       // Create email transporter
-      const transporter = nodemailer.createTransport({
+      const transporter = createEmailTransport({
         host: "smtp.gmail.com",
         port: 465,
         secure: true,
         auth: {
           user: "dance@urbanswing.co.nz",
-          pass: emailPassword.value(),
+          pass: process.env.FUNCTIONS_EMULATOR === "true" ? "unused" : emailPassword.value(),
         },
       });
 
@@ -214,13 +251,13 @@ exports.sendNewStudentEmail = onDocumentCreated(
       
       // Send error notification email to admin
       try {
-        const transporter = nodemailer.createTransporter({
+        const transporter = createEmailTransport({
           host: "smtp.gmail.com",
           port: 465,
           secure: true,
           auth: {
             user: "dance@urbanswing.co.nz",
-            pass: emailPassword.value(),
+            pass: process.env.FUNCTIONS_EMULATOR === "true" ? "unused" : emailPassword.value(),
           },
         });
         
@@ -268,6 +305,10 @@ exports.sendAccountSetupEmail = onDocumentCreated(
     logger.info("User account created:", userId);
 
     try {
+      if (!user.studentId) {
+        logger.info("User is not linked to a student:", userId);
+        return null;
+      }
       const db = getFirestore();
       const studentDoc = await db.collection('students').doc(user.studentId).get();
       
@@ -290,13 +331,13 @@ exports.sendAccountSetupEmail = onDocumentCreated(
       
       logger.info("Existing student setting up portal account:", user.studentId);
       
-      const transporter = nodemailer.createTransport({
+      const transporter = createEmailTransport({
         host: "smtp.gmail.com",
         port: 465,
         secure: true,
         auth: {
           user: "dance@urbanswing.co.nz",
-          pass: emailPassword.value(),
+          pass: process.env.FUNCTIONS_EMULATOR === "true" ? "unused" : emailPassword.value(),
         },
       });
       
@@ -351,11 +392,11 @@ exports.sendMerchOrderEmail = onDocumentCreated(
       const emailContent = generateMerchOrderEmail(order, orderId);
       
       // Send email to admin
-      const transporter = nodemailer.createTransport({
+      const transporter = createEmailTransport({
         service: 'gmail',
         auth: {
           user: 'dance@urbanswing.co.nz',
-          pass: emailPassword.value()
+          pass: process.env.FUNCTIONS_EMULATOR === "true" ? "unused" : emailPassword.value()
         }
       });
       
@@ -394,9 +435,9 @@ exports.sendPortalInvitationEmail = onCall(
   {
     secrets: [emailPassword],
     cors: true,
-    invoker: 'public',
   },
   async (request) => {
+    await requireStaffRequest(request);
     const {studentId} = request.data;
     
     logger.info("Portal invitation requested for student:", studentId);
@@ -468,13 +509,13 @@ exports.sendPortalInvitationEmail = onCall(
       );
       
       // Create email transporter
-      const transporter = nodemailer.createTransport({
+      const transporter = createEmailTransport({
         host: "smtp.gmail.com",
         port: 465,
         secure: true,
         auth: {
           user: "dance@urbanswing.co.nz",
-          pass: emailPassword.value(),
+          pass: process.env.FUNCTIONS_EMULATOR === "true" ? "unused" : emailPassword.value(),
         },
       });
       
@@ -516,9 +557,9 @@ exports.sendImproverPromotionAlert = onCall(
   {
     secrets: [emailPassword],
     cors: true,
-    invoker: 'public',
   },
   async (request) => {
+    await requireStaffRequest(request);
     const {
       studentId,
       studentName,
@@ -547,13 +588,13 @@ exports.sendImproverPromotionAlert = onCall(
       });
       
       // Create email transporter
-      const transporter = nodemailer.createTransport({
+      const transporter = createEmailTransport({
         host: "smtp.gmail.com",
         port: 465,
         secure: true,
         auth: {
           user: "dance@urbanswing.co.nz",
-          pass: emailPassword.value(),
+          pass: process.env.FUNCTIONS_EMULATOR === "true" ? "unused" : emailPassword.value(),
         },
       });
       
@@ -595,6 +636,7 @@ exports.sendLowBalanceEmail = onCall(
     secrets: [emailPassword],
   },
   async (request) => {
+    await requireStaffRequest(request);
     const {studentId} = request.data;
 
     if (!studentId) {
@@ -663,13 +705,13 @@ exports.sendLowBalanceEmail = onCall(
       const emailContent = generateLowBalanceEmail(student, totalBalance);
 
       // Create email transporter
-      const transporter = nodemailer.createTransport({
+      const transporter = createEmailTransport({
         host: "smtp.gmail.com",
         port: 465,
         secure: true,
         auth: {
           user: "dance@urbanswing.co.nz",
-          pass: emailPassword.value(),
+          pass: process.env.FUNCTIONS_EMULATOR === "true" ? "unused" : emailPassword.value(),
         },
       });
 
@@ -769,13 +811,13 @@ exports.sendExpiryWarningEmails = onSchedule(
       logger.info(`Grouped into ${Object.keys(blocksByStudent).length} students`);
 
       // Create email transporter
-      const transporter = nodemailer.createTransport({
+      const transporter = createEmailTransport({
         host: "smtp.gmail.com",
         port: 465,
         secure: true,
         auth: {
           user: "dance@urbanswing.co.nz",
-          pass: emailPassword.value(),
+          pass: process.env.FUNCTIONS_EMULATOR === "true" ? "unused" : emailPassword.value(),
         },
       });
 
@@ -883,7 +925,7 @@ exports.sendMembershipRenewalSuccessEmail = onCall(
   {
     secrets: [emailPassword],
     cors: true,
-    invoker: 'public',
+    invoker: 'private',
   },
   async (request) => {
     const {
@@ -917,13 +959,13 @@ exports.sendMembershipRenewalSuccessEmail = onCall(
       });
 
       // Create email transporter
-      const transporter = nodemailer.createTransport({
+      const transporter = createEmailTransport({
         host: "smtp.gmail.com",
         port: 465,
         secure: true,
         auth: {
           user: "dance@urbanswing.co.nz",
-          pass: emailPassword.value(),
+          pass: process.env.FUNCTIONS_EMULATOR === "true" ? "unused" : emailPassword.value(),
         },
       });
 
@@ -956,7 +998,7 @@ exports.sendMembershipRenewalFailureEmail = onCall(
   {
     secrets: [emailPassword],
     cors: true,
-    invoker: 'public',
+    invoker: 'private',
   },
   async (request) => {
     const {
@@ -992,13 +1034,13 @@ exports.sendMembershipRenewalFailureEmail = onCall(
       });
 
       // Create email transporter
-      const transporter = nodemailer.createTransport({
+      const transporter = createEmailTransport({
         host: "smtp.gmail.com",
         port: 465,
         secure: true,
         auth: {
           user: "dance@urbanswing.co.nz",
-          pass: emailPassword.value(),
+          pass: process.env.FUNCTIONS_EMULATOR === "true" ? "unused" : emailPassword.value(),
         },
       });
 
@@ -1031,7 +1073,7 @@ exports.sendMembershipExpiringSoonEmail = onCall(
   {
     secrets: [emailPassword],
     cors: true,
-    invoker: 'public',
+    invoker: 'private',
   },
   async (request) => {
     const {
@@ -1066,13 +1108,13 @@ exports.sendMembershipExpiringSoonEmail = onCall(
       });
 
       // Create email transporter
-      const transporter = nodemailer.createTransport({
+      const transporter = createEmailTransport({
         host: "smtp.gmail.com",
         port: 465,
         secure: true,
         auth: {
           user: "dance@urbanswing.co.nz",
-          pass: emailPassword.value(),
+          pass: process.env.FUNCTIONS_EMULATOR === "true" ? "unused" : emailPassword.value(),
         },
       });
 

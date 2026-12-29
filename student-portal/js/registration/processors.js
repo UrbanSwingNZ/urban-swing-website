@@ -69,7 +69,7 @@ async function processAdminRegistration(formData) {
         }
         
         // Call the same Firebase function that handles new student payments
-        const functionUrl = 'https://us-central1-directed-curve-447204-j4.cloudfunctions.net/createStudentWithPayment';
+        const functionUrl = API_CONFIG.STUDENT_REGISTRATION_PAYMENT;
         
         const response = await fetch(functionUrl, {
             method: 'POST',
@@ -170,23 +170,23 @@ async function processNewStudentRegistration(formData) {
     
     console.log('Payment successful. Documents created:', result);
     
-    // Step 2: If password provided, create Firebase Auth user and user document
+    // Step 2: If a password was provided, verify the email before linking.
     if (hasPassword) {
-        const authUser = await createAuthUser(formData.email, formData.password);
-        console.log('Firebase Auth user created:', authUser.uid);
-        
-        await window.db.collection('users').doc(authUser.uid).set({
-            email: formData.email,
-            firstName: formData.firstName,
-            lastName: formData.lastName,
-            studentId: result.studentId,
-            role: 'student',
-            createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-        console.log('User document created:', authUser.uid);
-        
-        // Redirect to dashboard (user is now fully registered and signed in)
-        window.location.href = 'dashboard/index.html';
+        try {
+            await createAuthUser(formData.email, formData.password);
+            await sendSetupVerification();
+        } catch (error) {
+            console.error('Portal setup failed after registration payment:', error);
+            const setupError = new Error('Your registration payment was completed, but portal setup could not be finished. Do not register or pay again. Please sign in or contact Urban Swing.');
+            setupError.paymentCompleted = true;
+            throw setupError;
+        }
+        showLoadingSpinner(false);
+        document.getElementById('submit-btn').disabled = true;
+        showSuccessMessage('Registration and payment completed. Check your email to verify your address, then sign in to finish setting up your portal account.');
+        setTimeout(() => {
+            window.location.href = 'index.html';
+        }, 5000);
     } else {
         // No password - show success message and redirect to classes page
         showSuccessMessage('Registration successful! You can create a student portal account later by logging in.');
@@ -201,60 +201,22 @@ async function processNewStudentRegistration(formData) {
  * Process registration for existing-incomplete student
  */
 async function processExistingIncompleteRegistration(formData) {
-    const studentData = getStudentData();
-    const studentId = studentData.id;
-    
-    // Check if auth user already exists for this email
-    let authUser;
+    await createAuthUser(formData.email, formData.password);
+    await sendSetupVerification();
+}
+
+async function sendSetupVerification() {
     try {
-        // Try to create Firebase Auth user
-        authUser = await createAuthUser(formData.email, formData.password);
-        console.log('Firebase Auth user created:', authUser.uid);
+        await window.db.collection('pendingPortalSetups')
+            .doc(firebase.auth().currentUser.uid)
+            .set({termsAccepted: true});
+        await firebase.auth().currentUser.sendEmailVerification();
     } catch (error) {
-        // If error is "email already in use", it means they have an auth account
-        if (error.message.includes('already registered') || error.message.includes('email-already-in-use')) {
-            // Check if they also have a user document
-            const usersQuery = await window.db.collection('users')
-                .where('email', '==', formData.email.toLowerCase().trim())
-                .limit(1)
-                .get();
-            
-            if (!usersQuery.empty) {
-                // They have both auth account AND user document - fully registered
-                throw new Error('This email is already registered. Please login instead.');
-            } else {
-                // They have auth account but no user document - should not happen, but recover
-                // Sign them in and continue
-                const signInResult = await firebase.auth().signInWithEmailAndPassword(
-                    formData.email.toLowerCase().trim(),
-                    formData.password
-                );
-                authUser = {
-                    uid: signInResult.user.uid,
-                    email: signInResult.user.email
-                };
-                console.log('User signed in with existing auth account:', authUser.uid);
-            }
-        } else {
-            // Some other error - rethrow
-            throw error;
-        }
+        console.error('Unable to start email verification:', error);
+        throw new Error('Your account was created, but verification could not be started. Do not register or pay again. Please contact Urban Swing.');
+    } finally {
+        await firebase.auth().signOut();
     }
-    
-    // 2. Create user document (linking auth UID to student ID)
-    await window.db.collection('users').doc(authUser.uid).set({
-        email: formData.email,
-        firstName: studentData.firstName,
-        lastName: studentData.lastName,
-        studentId: studentId,
-        role: 'student',
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    console.log('User document created:', authUser.uid);
-    
-    // 3. Update student document (add termsAccepted) - now security rules will pass
-    await updateStudentTerms(studentId);
-    console.log('Student document updated with terms acceptance');
 }
 
 /**
