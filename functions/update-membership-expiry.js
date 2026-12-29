@@ -177,6 +177,9 @@ exports.updateMembershipExpiry = onCall(
             if (!stripeKey) {
               throw new Error("STRIPE_SECRET_KEY not configured");
             }
+            if (process.env.FUNCTIONS_EMULATOR === "true" && !stripeKey.startsWith("sk_test_")) {
+              throw new Error("The Functions emulator only accepts Stripe test secret keys");
+            }
             const stripe = Stripe(stripeKey);
 
             // Calculate pause duration in days

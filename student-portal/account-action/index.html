@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Account Help - Urban Swing</title>
+    <link rel="icon" href="/images/icons/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="/student-portal/css/student-portal.css">
+    <link rel="stylesheet" href="/student-portal/account-action/account-action.css">
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+</head>
+<body>
+    <main class="login-container">
+        <a href="/student-portal/" aria-label="Urban Swing student portal">
+            <img src="/images/urban-swing-logo-glow-black-circle.png" alt="Urban Swing" class="logo">
+        </a>
+        <h1>Account Help</h1>
+        <section class="account-action-card" aria-labelledby="action-title">
+            <h2 id="action-title">Checking your link</h2>
+            <p id="action-description">Please wait a moment.</p>
+            <p id="account-email" class="account-email" hidden></p>
+            <p id="action-message" class="action-message" role="status" aria-live="polite"></p>
+            <form id="reset-form" hidden>
+                <div class="form-group">
+                    <label for="new-password">New password</label>
+                    <input id="new-password" type="password" autocomplete="new-password" required>
+                </div>
+                <div class="form-group">
+                    <label for="confirm-password">Confirm new password</label>
+                    <input id="confirm-password" type="password" autocomplete="new-password" required>
+                </div>
+                <p class="password-hint">Use at least 8 characters, including an uppercase and a lowercase letter.</p>
+                <button id="reset-button" class="action-btn" type="submit">Reset password</button>
+            </form>
+            <button id="confirm-button" class="action-btn" type="button" hidden></button>
+            <button id="recovery-reset-button" class="action-btn" type="button" hidden>Send a password reset email</button>
+            <nav id="portal-link" aria-label="Sign-in options" hidden>
+                <a class="portal-link" href="/student-portal/">Student portal</a>
+                <a class="portal-link" href="/admin/">Staff portal</a>
+            </nav>
+            <noscript>JavaScript is required to complete this account action.</noscript>
+        </section>
+    </main>
+    <script src="/config/firebase-config.js"></script>
+    <script type="module" src="/student-portal/account-action/account-action.js"></script>
+</body>
+</html>

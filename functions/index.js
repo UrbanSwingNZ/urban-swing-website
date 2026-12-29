@@ -34,8 +34,10 @@ const {
   refreshSpotifyToken,
 } = require("./spotify-auth");
 
-exports.exchangeSpotifyToken = exchangeSpotifyToken;
-exports.refreshSpotifyToken = refreshSpotifyToken;
+if (process.env.FUNCTIONS_EMULATOR !== "true") {
+  exports.exchangeSpotifyToken = exchangeSpotifyToken;
+  exports.refreshSpotifyToken = refreshSpotifyToken;
+}
 
 // ========================================
 // EMAIL NOTIFICATIONS

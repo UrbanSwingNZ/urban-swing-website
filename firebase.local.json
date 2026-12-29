@@ -1,0 +1,25 @@
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": ["node_modules", ".git", "*.local"]
+    }
+  ],
+  "firestore": {
+    "rules": "config/firestore.rules",
+    "indexes": "config/firestore.indexes.json"
+  },
+  "hosting": {
+    "public": ".",
+    "ignore": ["firebase*.json", "**/.*", "**/node_modules/**", "functions/**", "cloudflare-worker/**"]
+  },
+  "emulators": {
+    "auth": {"host": "127.0.0.1", "port": 9099},
+    "firestore": {"host": "127.0.0.1", "port": 8080},
+    "functions": {"host": "127.0.0.1", "port": 5001},
+    "hosting": {"host": "127.0.0.1", "port": 5607},
+    "ui": {"enabled": true, "host": "127.0.0.1", "port": 4000},
+    "singleProjectMode": true
+  }
+}

@@ -19,7 +19,7 @@ jest.mock("firebase-admin", () => ({
   firestore: () => ({collection: mockCollection}),
 }));
 jest.mock("nodemailer", () => ({
-  createTransport: () => ({sendMail: mockSendMail}),
+  createTransport: jest.fn(() => ({sendMail: mockSendMail})),
 }));
 
 const {sendNewStudentEmail} = require("../../email-notifications");
@@ -66,6 +66,25 @@ async function sendRegistrationEmails(packages) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockSendMail.mockResolvedValue({});
+});
+
+test("emulator logs registration emails without creating an SMTP transport", async () => {
+  const previous = process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR = "true";
+  try {
+    await sendRegistrationEmails([
+      {name: "Five classes", numberOfClasses: 5, price: 75, expiryMonths: 3, isActive: true},
+    ]);
+    expect(require("nodemailer").createTransport).not.toHaveBeenCalled();
+    expect(mockSendMail).not.toHaveBeenCalled();
+    expect(mockLogger.info).toHaveBeenCalledWith("LOCAL TEST EMAIL (not sent)", expect.objectContaining({
+      to: student.email,
+      subject: "Welcome to Urban Swing!",
+    }));
+  } finally {
+    if (previous === undefined) delete process.env.FUNCTIONS_EMULATOR;
+    else process.env.FUNCTIONS_EMULATOR = previous;
+  }
 });
 
 test("both emails show active non-promo package prices, expiry and savings", async () => {

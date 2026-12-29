@@ -11,6 +11,9 @@ const admin = require("firebase-admin");
 // During local code analysis, use placeholder if secret not available
 // IMPORTANT: Trim to remove any newlines or whitespace that could break the Authorization header
 const stripeKey = (process.env.STRIPE_SECRET_KEY || "sk_test_placeholder_for_analysis").trim();
+if (process.env.FUNCTIONS_EMULATOR === "true" && !stripeKey.startsWith("sk_test_")) {
+  throw new Error("The Functions emulator only accepts Stripe test secret keys");
+}
 const stripe = Stripe(stripeKey, {
   maxNetworkRetries: 2,
   timeout: 20000, // 20 seconds

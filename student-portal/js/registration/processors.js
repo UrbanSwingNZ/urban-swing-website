@@ -69,7 +69,7 @@ async function processAdminRegistration(formData) {
         }
         
         // Call the same Firebase function that handles new student payments
-        const functionUrl = 'https://us-central1-directed-curve-447204-j4.cloudfunctions.net/createStudentWithPayment';
+        const functionUrl = API_CONFIG.STUDENT_REGISTRATION_PAYMENT;
         
         const response = await fetch(functionUrl, {
             method: 'POST',
