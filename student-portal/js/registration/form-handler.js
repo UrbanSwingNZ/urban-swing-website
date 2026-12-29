@@ -79,12 +79,13 @@ async function handleFormSubmit(e) {
         } else if (mode === 'existing-incomplete') {
             await processExistingIncompleteRegistration(formData);
             
-            // Show success and redirect to dashboard
-            showSuccessMessage('Registration successful! Redirecting to dashboard...');
+            showLoadingSpinner(false);
+            document.getElementById('submit-btn').disabled = true;
+            showSuccessMessage('Check your email to verify your address, then sign in to finish setting up your portal account.');
             
             setTimeout(() => {
-                window.location.href = 'dashboard/index.html';
-            }, 2000);
+                window.location.href = 'index.html';
+            }, 5000);
         } else {
             await processNewStudentRegistration(formData);
         }
@@ -93,6 +94,9 @@ async function handleFormSubmit(e) {
         console.error('Registration error:', error);
         showErrorMessage(error.message || 'Registration failed. Please try again.');
         showLoadingSpinner(false);
+        if (error.paymentCompleted) {
+            document.getElementById('submit-btn').disabled = true;
+        }
     }
 }
 

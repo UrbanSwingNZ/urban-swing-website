@@ -44,7 +44,7 @@ function validateFormData(formData) {
     }
     
     // Phone Number
-    if (!formData.phoneNumber) {
+    if (getRegistrationMode() !== 'existing-incomplete' && !formData.phoneNumber) {
         showFieldError('phoneNumber', 'Please enter your phone number.');
         return false;
     }
@@ -52,6 +52,11 @@ function validateFormData(formData) {
     // Password validation - if either field has content, both must be valid
     const hasPassword = formData.password && formData.password.trim() !== '';
     const hasConfirmPassword = formData.confirmPassword && formData.confirmPassword.trim() !== '';
+
+    if (getRegistrationMode() === 'existing-incomplete' && !hasPassword) {
+        showFieldError('password', 'Please enter a password.');
+        return false;
+    }
     
     if (hasPassword || hasConfirmPassword) {
         if (!hasPassword) {

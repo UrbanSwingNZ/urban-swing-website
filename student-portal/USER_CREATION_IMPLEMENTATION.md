@@ -81,7 +81,7 @@ This implementation adds complete user authentication and registration functiona
 ### New Student Registration
 1. User fills out registration form on register.html
 2. User selects payment option and enters payment details
-3. User optionally creates password (if they want portal access immediately)
+3. User optionally creates a password for portal access
 4. On submit, system processes payment via `createStudentWithPayment` Cloud Function:
    - Creates Stripe customer
    - Processes payment
@@ -89,9 +89,8 @@ This implementation adds complete user authentication and registration functiona
    - Creates transaction document
 5. If password provided:
    - Creates Firebase Auth account
-   - Creates user document (linked via `studentId`)
-   - Auto-logs in user
-   - Success → Redirect to dashboard
+   - Sends an email verification link
+   - After verifying, the student signs in to link their student record and open the dashboard
 6. If no password:
    - Success message shown
    - Redirect to classes page
@@ -100,15 +99,13 @@ This implementation adds complete user authentication and registration functiona
 ### Existing-Incomplete Student Registration
 1. Student already exists in database (registered via admin or previous payment)
 2. User visits student portal and wants to create account
-3. User enters email and password on register.html (form pre-fills student data)
-4. Fields are disabled except password and terms
+3. User enters their email and creates a password on register.html
+4. The form pre-fills the available student data; password and terms remain editable
 5. Payment section is hidden (already paid previously)
 6. User creates password and accepts terms
-7. System creates:
-   - Firebase Auth account
-   - User document (linked to existing student via `studentId`)
-8. Updates student document with `termsAccepted: true`
-9. Success → Redirect to login or dashboard
+7. System creates a Firebase Auth account and sends an email verification link
+8. After verifying, the student signs in; the system links their matching student record and records the accepted terms
+9. Success → Redirect to dashboard
 
 ### Already Registered (Existing-Complete)
 1. User tries to register with email that has both student AND user documents

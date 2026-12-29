@@ -33,7 +33,9 @@ describe("pre-auth registration status access", () => {
     expect(validator).toContain("httpsCallable('checkRegistrationStatus')");
     expect(validator).not.toContain("collection('students')");
     expect(validator).not.toContain("collection('users')");
-    expect(login).not.toContain("collection('students')");
+    expect(login.indexOf("await user.getIdToken(true)")).toBeLessThan(
+        login.indexOf("collection('students')"),
+    );
     expect(login).not.toContain("collection('users').where");
     expect(passwordReset).not.toContain("collection('students')");
     expect(passwordReset).not.toContain("collection('users')");
