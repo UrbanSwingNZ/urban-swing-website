@@ -2,6 +2,20 @@ const fs = require("fs");
 const path = require("path");
 
 describe("pre-auth registration status access", () => {
+  test("portal loads Functions SDK before registration lookups", () => {
+    const portal = fs.readFileSync(
+        path.join(__dirname, "../../../student-portal/index.html"),
+        "utf8",
+    );
+    const sdk = portal.indexOf("firebase-functions-compat.js");
+    const config = portal.indexOf("../config/firebase-config.js");
+    const validator = portal.indexOf("js/services/email-validator.js");
+
+    expect(sdk).toBeGreaterThan(-1);
+    expect(sdk).toBeLessThan(config);
+    expect(sdk).toBeLessThan(validator);
+  });
+
   test("client registration lookups use the callable instead of public collection reads", () => {
     const validator = fs.readFileSync(
         path.join(__dirname, "../../../student-portal/js/services/email-validator.js"),
