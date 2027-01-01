@@ -43,7 +43,7 @@ async function initializeAccountAction() {
         if (!window.auth) {
             throw new Error('Firebase Auth is unavailable');
         }
-        if (!actionCode || !['verifyEmail', 'resetPassword', 'recoverEmail'].includes(mode)) {
+        if (!actionCode || !['verifyEmail', 'verifyAndChangeEmail', 'resetPassword', 'recoverEmail'].includes(mode)) {
             title.textContent = 'Unable to open this link';
             description.textContent = 'This account action is missing or not supported. Please contact Urban Swing.';
             portalLink.hidden = false;
@@ -61,7 +61,11 @@ async function initializeAccountAction() {
         }
 
         const info = await window.auth.checkActionCode(actionCode);
-        const expectedOperation = mode === 'verifyEmail' ? 'VERIFY_EMAIL' : 'RECOVER_EMAIL';
+        const expectedOperation = {
+            verifyEmail: 'VERIFY_EMAIL',
+            verifyAndChangeEmail: 'VERIFY_AND_CHANGE_EMAIL',
+            recoverEmail: 'RECOVER_EMAIL'
+        }[mode];
         if (info.operation !== expectedOperation || !info.data?.email) {
             throw new Error('Unexpected account action');
         }
@@ -72,6 +76,10 @@ async function initializeAccountAction() {
             title.textContent = 'Verify your email';
             description.textContent = 'Confirm that this email address belongs to you.';
             confirmButton.textContent = 'Verify email';
+        } else if (mode === 'verifyAndChangeEmail') {
+            title.textContent = 'Confirm your new email';
+            description.textContent = 'Confirm that this is your new email address.';
+            confirmButton.textContent = 'Confirm email change';
         } else {
             recoveredEmail = info.data.email;
             title.textContent = 'Recover your email address';
@@ -97,9 +105,12 @@ async function confirmAccountAction() {
         if (mode === 'verifyEmail') {
             title.textContent = 'Email verified';
             description.textContent = 'Your email is verified. Sign in to finish setting up your account.';
+        } else if (mode === 'verifyAndChangeEmail') {
+            title.textContent = 'Email address changed';
+            description.textContent = 'Your login email has changed. Sign in with your new email to update your student profile.';
         } else {
             title.textContent = 'Email address restored';
-            description.textContent = 'Your account email has been restored. If you did not request the change, reset your password.';
+            description.textContent = 'Your login email has been restored. Sign in with this email to update your student profile. If you did not request the change, reset your password.';
             recoveryResetButton.hidden = false;
         }
     } catch (error) {

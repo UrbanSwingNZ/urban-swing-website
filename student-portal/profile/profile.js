@@ -159,6 +159,9 @@ function loadProfileData(student, studentId) {
     document.getElementById('phoneNumber').value = student.phoneNumber || '';
     document.getElementById('pronouns').value = student.pronouns || '';
     document.getElementById('emailConsent').checked = student.emailConsent || false;
+    document.getElementById('email-password-group').hidden = true;
+    document.getElementById('email-current-password').value = '';
+    document.getElementById('email-current-password').required = false;
     
     // Show/hide admin notes based on authorization
     const adminNotesSection = document.getElementById('admin-notes-section');
@@ -211,6 +214,11 @@ function setupFormHandlers() {
  * Handle form field changes
  */
 function handleFormChange() {
+    const emailChanged = document.getElementById('email').value.trim().toLowerCase() !==
+        String(originalData.email || '').trim().toLowerCase();
+    const needsPassword = !isViewingAsAdmin && emailChanged;
+    document.getElementById('email-password-group').hidden = !needsPassword;
+    document.getElementById('email-current-password').required = needsPassword;
     const hasChanges = checkForChanges();
     updateButtonStates(hasChanges);
 }
@@ -243,6 +251,8 @@ async function handleFormSubmit(event) {
         return;
     }
     
+    let profileSaved = false;
+    let emailChangeRequested = false;
     try {
         // Show loading spinner
         showLoading(true);
@@ -270,6 +280,31 @@ async function handleFormSubmit(event) {
             showLoading(false);
             return;
         }
+
+        const newEmail = updatedData.email;
+        const emailChanged = newEmail !== String(originalData.email || '').trim().toLowerCase();
+        let authUser = null;
+        if (emailChanged && isViewingAsAdmin) {
+            const linkedUsers = await window.db.collection('users')
+                .where('studentId', '==', currentStudentId).limit(1).get();
+            if (!linkedUsers.empty) {
+                throw new Error('Students with portal accounts must change their own email in their profile.');
+            }
+        } else if (emailChanged) {
+            authUser = firebase.auth().currentUser;
+            if (!authUser || !authUser.email) {
+                throw new Error('Please sign in again before changing your email.');
+            }
+            const credential = firebase.auth.EmailAuthProvider.credential(
+                authUser.email, document.getElementById('email-current-password').value
+            );
+            await authUser.reauthenticateWithCredential(credential);
+            await authUser.getIdToken(true);
+            await window.functions.httpsCallable('reconcileStudentEmail')({proposedEmail: newEmail});
+            updatedData.email = originalData.email;
+        } else if (!isViewingAsAdmin) {
+            updatedData.email = originalData.email;
+        }
         
         // Generate audit log for changes (excluding admin notes)
         const auditEntries = generateAuditLog(originalData, updatedData, isViewingAsAdmin);
@@ -290,6 +325,7 @@ async function handleFormSubmit(event) {
         
         // Update Firestore
         await window.db.collection('students').doc(currentStudentId).update(updatedData);
+        profileSaved = true;
         
         console.log('Profile updated successfully.');
         
@@ -300,20 +336,9 @@ async function handleFormSubmit(event) {
         // Reload the form with updated data (including audit log in admin notes)
         loadProfileData(currentStudent, currentStudentId);
         
-        // If student updated their own email, update Firebase Auth email
-        if (!isViewingAsAdmin && updatedData.email !== originalData.email) {
-            try {
-                const user = firebase.auth().currentUser;
-                await user.updateEmail(updatedData.email);
-                console.log('Firebase Auth email updated successfully');
-            } catch (authError) {
-                console.error('Error updating Firebase Auth email:', authError);
-                
-                // If email update fails, still keep the profile updated in Firestore
-                showLoading(false);
-                showSnackbar('Your profile has been updated, but there was an issue updating your login email. Please contact support to complete the email change.', 'warning', 5000);
-                return;
-            }
+        if (authUser) {
+            await authUser.verifyBeforeUpdateEmail(newEmail);
+            emailChangeRequested = true;
         }
         
         // Hide loading spinner
@@ -324,12 +349,25 @@ async function handleFormSubmit(event) {
         updateButtonStates(false);
         
         // Show success message
-        showSnackbar('Profile updated successfully!', 'success');
+        showSnackbar(emailChangeRequested ?
+            'Profile saved. If the address can be used, a confirmation link will be sent to it. Your current email stays unchanged until you confirm.' :
+            'Profile updated successfully!', 'success', emailChangeRequested ? 10000 : undefined);
         
     } catch (error) {
         console.error('Error updating profile:', error);
         showLoading(false);
-        showSnackbar('Error updating profile. Please try again.', 'error');
+        let message = 'Error updating profile. Please try again.';
+        if (error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
+            message = 'Your current password is incorrect.';
+        } else if (error.code === 'auth/email-already-in-use' || error.code === 'functions/already-exists') {
+            message = 'This email address is already in use.';
+        } else if (!error.code || error.code === 'functions/failed-precondition') {
+            message = error.message || message;
+        }
+        if (profileSaved) {
+            message = 'Your other profile changes were saved, but we could not confirm whether the email was sent. Check your new inbox or try again. ' + message;
+        }
+        showSnackbar(message, 'error', 10000);
     }
 }
 

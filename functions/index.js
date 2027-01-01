@@ -78,6 +78,7 @@ const {
 exports.disableUserAccount = disableUserAccount;
 exports.enableUserAccount = enableUserAccount;
 exports.exportAuthUsers = exportAuthUsers;
+exports.reconcileStudentEmail = require("./student-email").reconcileStudentEmail;
 
 // ========================================
 // STRIPE PAYMENT FUNCTIONS

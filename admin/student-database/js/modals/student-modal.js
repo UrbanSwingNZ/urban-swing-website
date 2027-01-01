@@ -177,7 +177,9 @@ export async function closeStudentModal() {
         console.error('Error saving student changes:', error);
         const errorModal = new ConfirmationModal({
             title: 'Error Saving Changes',
-            message: '<p>An error occurred while saving the changes. Please try again.</p>',
+            message: error.code === 'linked-student-email' ?
+                '<p>Students with portal accounts must change their own email in their profile.</p>' :
+                '<p>An error occurred while saving the changes. Please try again.</p>',
             icon: 'fas fa-exclamation-circle',
             confirmText: 'OK',
             confirmClass: 'btn-primary'
@@ -248,7 +250,9 @@ export async function saveStudentChanges(event) {
         console.error('Error updating student:', error);
         const errorModal = new ConfirmationModal({
             title: 'Error Updating Student',
-            message: '<p>An error occurred while updating the student. Please try again.</p>',
+            message: error.code === 'linked-student-email' ?
+                '<p>Students with portal accounts must change their own email in their profile.</p>' :
+                '<p>An error occurred while updating the student. Please try again.</p>',
             icon: 'fas fa-exclamation-circle',
             confirmText: 'OK',
             confirmClass: 'btn-primary'
@@ -294,7 +298,9 @@ export async function saveStudentAndReturnToView(event) {
         console.error('Error updating student:', error);
         const errorModal = new ConfirmationModal({
             title: 'Error Updating Student',
-            message: '<p>An error occurred while updating the student. Please try again.</p>',
+            message: error.code === 'linked-student-email' ?
+                '<p>Students with portal accounts must change their own email in their profile.</p>' :
+                '<p>An error occurred while updating the student. Please try again.</p>',
             icon: 'fas fa-exclamation-circle',
             confirmText: 'OK',
             confirmClass: 'btn-primary'

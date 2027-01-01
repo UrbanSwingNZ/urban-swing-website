@@ -70,7 +70,7 @@ service cloud.firestore {
                        studentId == getStudentId() &&
                        // Only allow updating these specific fields
                        request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['firstName', 'lastName', 'email', 'phoneNumber', 
+                         .hasOnly(['firstName', 'lastName', 'phoneNumber',
                                   'pronouns', 'emailConsent', 'adminNotes', 'termsAccepted', 'updatedAt']) &&
                        // Ensure required fields remain present
                        request.resource.data.keys().hasAll([
@@ -85,7 +85,7 @@ service cloud.firestore {
                         (isStudent() && studentId == getStudentId())) &&
                        // Only allow updating these specific fields
                        request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['firstName', 'lastName', 'email', 'phoneNumber', 
+                         .hasOnly(['firstName', 'lastName', 'phoneNumber',
                                   'pronouns', 'emailConsent', 'adminNotes', 'termsAccepted', 'updatedAt']) &&
                        // Ensure required fields remain present
                        request.resource.data.keys().hasAll([

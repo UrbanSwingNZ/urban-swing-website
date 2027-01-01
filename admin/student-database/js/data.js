@@ -139,6 +139,17 @@ function findStudentById(studentId) {
  */
 async function updateStudent(studentId, updateData) {
     try {
+        const student = findStudentById(studentId);
+        if (student && typeof updateData.email === 'string' &&
+            updateData.email.trim().toLowerCase() !== String(student.email || '').trim().toLowerCase()) {
+            const linkedUsers = await db.collection('users')
+                .where('studentId', '==', studentId).limit(1).get();
+            if (!linkedUsers.empty) {
+                const error = new Error('Students with portal accounts must change their own email in their profile.');
+                error.code = 'linked-student-email';
+                throw error;
+            }
+        }
         updateData.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
         await db.collection('students').doc(studentId).update(updateData);
         

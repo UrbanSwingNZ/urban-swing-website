@@ -67,7 +67,8 @@ as `LOCAL TEST EMAIL (not sent)`. Press Ctrl+C in the first terminal to stop.
 ## Branded account-action page
 
 The local page at http://127.0.0.1:5607/student-portal/account-action/ handles
-email verification, password reset and email recovery. To try it with an Auth
+email verification, verified email changes, password reset and email recovery.
+To try it with an Auth
 emulator link, replace the link's address before the `?` with that local page
 address, keeping the query string unchanged. Treat action links as private.
 
@@ -77,11 +78,24 @@ link from the Auth emulator terminal and open it using the local page address
 as described above. To test password reset, request a reset from the portal
 and use the printed link in the same way.
 
-Do not configure the production Firebase custom action URL until this page is
-reviewed, deployed and all three flows have been tested. Firebase uses one
-custom action URL across its account email templates. The page supports
-`verifyEmail`, `resetPassword` and `recoverEmail`; any other action is reported
-as unsupported and must be implemented before enabling that Firebase feature.
+To test an email change, sign in as the local student, change the email in the
+profile and enter the current password. Open the printed `verifyAndChangeEmail`
+link on the local action page, confirm the change, then sign in with the new
+address. The student and user records synchronize on sign-in. A linked student
+must change their own email; staff can still edit an unlinked student's email.
+
+The emulator did not generate a recovery email after a verified email change.
+Recovery tests can exercise an emulator-generated recovery link after a direct
+Admin SDK email update, but this does not establish what production sends.
+Existing mismatches, duplicate records and unmatched transitions fail closed
+and require investigation rather than automatic overwriting.
+
+Firebase uses one custom action URL across its account email templates. This
+page handles `verifyEmail`, `verifyAndChangeEmail`, `resetPassword` and
+`recoverEmail`; other actions remain unsupported. The updated page, Functions
+and Firestore rules must be reviewed and deployed together before the new flow
+can be used in production. Do not deploy or change live settings without
+authorization.
 
 ## Enable Stripe test payments
 

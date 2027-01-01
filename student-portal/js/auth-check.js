@@ -61,6 +61,8 @@ async function checkUserAccess() {
             return false;
         }
 
+        await currentUser.reload();
+        await currentUser.getIdToken(true);
         currentUserEmail = currentUser.email.toLowerCase();
 
         // Check if this user has been soft-deleted
@@ -69,6 +71,15 @@ async function checkUserAccess() {
             // User has been deleted - sign them out and redirect to login
             await firebase.auth().signOut();
             alert('No account found with this email address.');
+            window.location.href = '../index.html';
+            return false;
+        }
+
+        if (userDoc.exists && userDoc.data().role === 'student' && userDoc.data().email &&
+            String(userDoc.data().email || '').trim().toLowerCase() !== currentUserEmail) {
+            await firebase.auth().signOut();
+            sessionStorage.removeItem('currentStudentId');
+            alert('Your account email has changed. Please sign in again to update your student profile.');
             window.location.href = '../index.html';
             return false;
         }

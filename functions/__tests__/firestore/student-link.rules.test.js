@@ -96,6 +96,29 @@ describeEmulator("student account linking rules", () => {
     expect((await queryStudents(token(uid, email, false))).status).toBe(200);
   });
 
+  test("students cannot change their email directly, but can update other profile fields", async () => {
+    const uid = `${prefix}-email-update`;
+    expect((await request("PATCH", `users/${uid}`, profile(), "owner")).status).toBe(200);
+    const auth = token(uid, email, true);
+    async function updateField(field, fieldValue) {
+      return fetch(`${root}/students/${studentId}?updateMask.fieldPaths=${field}`, {
+        method: "PATCH",
+        headers: {"Content-Type": "application/json", Authorization: `Bearer ${auth}`},
+        body: JSON.stringify({fields: {[field]: value(fieldValue)}}),
+      });
+    }
+    expect((await updateField("email", "different@example.test")).status).toBe(403);
+    expect((await updateField("phoneNumber", "456")).status).toBe(200);
+  });
+
+  test("students cannot read or modify server-controlled email change history", async () => {
+    const uid = `${prefix}-change-history`;
+    const doc = `studentEmailChanges/${uid}`;
+    expect((await request("PATCH", doc, {state: value("pending")}, "owner")).status).toBe(200);
+    expect((await request("GET", doc, undefined, token(uid, email, true))).status).toBe(403);
+    expect((await request("PATCH", doc, {state: value("completed")}, token(uid, email, true))).status).toBe(403);
+  });
+
   test("only the account owner can store and recover setup acceptance", async () => {
     const uid = `${prefix}-setup`;
     const auth = token(uid, email, false);
