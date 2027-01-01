@@ -61,6 +61,22 @@ test("verification requires a click and reports completion", async () => {
   expect(elements["portal-link"].hidden).toBe(false);
 });
 
+test("verified email changes require confirmation and direct the user to sign in", async () => {
+  const auth = {
+    checkActionCode: jest.fn().mockResolvedValue({
+      operation: "VERIFY_AND_CHANGE_EMAIL",
+      data: {email: "new@local.test", previousEmail: "old@local.test"},
+    }),
+    applyActionCode: jest.fn().mockResolvedValue(undefined),
+  };
+  const {context, elements} = await setup("verifyAndChangeEmail", auth);
+  expect(elements["account-email"].textContent).toBe("new@local.test");
+  expect(auth.applyActionCode).not.toHaveBeenCalled();
+  await context.confirmAccountAction();
+  expect(auth.applyActionCode).toHaveBeenCalledWith("local-code");
+  expect(elements["action-description"].textContent).toContain("Sign in");
+});
+
 test("a mismatched or expired action code does not execute", async () => {
   const auth = {
     checkActionCode: jest.fn().mockResolvedValue({operation: "RECOVER_EMAIL"}),

@@ -160,6 +160,40 @@ async function handleLogin() {
             await firebase.auth().signOut();
             throw new Error('This portal is for students only. Please use the admin portal.');
         }
+
+        const authEmail = String(userCredential.user.email || '').trim().toLowerCase();
+        const profileEmail = String(userData.email || '').trim().toLowerCase();
+        let studentEmail = '';
+        if (userData.studentId) {
+            const studentDoc = await firebase.firestore().collection('students').doc(userData.studentId).get();
+            if (studentDoc.exists) {
+                studentEmail = String(studentDoc.data().email || '').trim().toLowerCase();
+            }
+        }
+        if ((profileEmail && profileEmail !== authEmail) ||
+            (studentEmail && studentEmail !== authEmail)) {
+            try {
+                await userCredential.user.getIdToken(true);
+                await window.functions.httpsCallable('reconcileStudentEmail')({});
+            } catch (error) {
+                if (error.details?.reason === 'email-not-verified') {
+                    try {
+                        await userCredential.user.sendEmailVerification();
+                    } catch (sendError) {
+                        console.error('Error sending email verification:', sendError);
+                        throw new Error('Could not send a verification email. Please try signing in again.');
+                    } finally {
+                        await firebase.auth().signOut();
+                    }
+                    throw new Error('Check your email to verify your restored address, then sign in again.');
+                }
+                await firebase.auth().signOut();
+                if (error.code === 'functions/failed-precondition') {
+                    throw new Error(error.message);
+                }
+                throw new Error('Could not update your student account. Please try again or contact Urban Swing.');
+            }
+        }
         
         // Redirect to dashboard
         window.location.href = 'dashboard/index.html';

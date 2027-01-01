@@ -26,6 +26,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-functions-compat.js"></script>
     
     <!-- Loading Spinner Component -->
     <script type="module" src="/components/loading-spinner/loading-spinner.js"></script>
@@ -79,6 +80,12 @@
                                 <label for="phoneNumber">Phone Number</label>
                                 <input type="tel" id="phoneNumber" name="phoneNumber" required>
                             </div>
+                        </div>
+
+                        <div class="form-group" id="email-password-group" hidden>
+                            <label for="email-current-password">Current password</label>
+                            <input type="password" id="email-current-password" autocomplete="current-password">
+                            <small>We will send a confirmation link to your new email address.</small>
                         </div>
 
                         <div class="form-row">

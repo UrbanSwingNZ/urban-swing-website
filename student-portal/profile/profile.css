@@ -109,6 +109,10 @@
     flex-direction: column;
 }
 
+.form-group[hidden] {
+    display: none;
+}
+
 .form-group label {
     font-weight: 600;
     color: var(--text-primary);
